@@ -49,7 +49,6 @@ include = ["versioned_md*"]
 # including dotfiles such as .github/ and .gitignore that a plain '*' does not match
 [tool.setuptools.package-data]
 versioned_md = [
-    "meta-schema.json",
     "templates/**/*",
     "templates/**/.*",
     "templates/.github/**/*",
