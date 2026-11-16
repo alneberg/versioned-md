@@ -9,10 +9,10 @@ from pathlib import Path
 import typer
 
 from versioned_md.create import CreateApplication
-from versioned_md.doc import DocCreate, DocImport, DocPromote, DocRetire
+from versioned_md.doc import CAT_DIR_MAP, DocCreate, DocImport, DocPromote, DocRetire
 from versioned_md.doc import log as doc_log
 from versioned_md.metadata import validate_meta_json
-from versioned_md.people import add_person, deactivate_person, import_people, validate_people_path
+from versioned_md.people import PEOPLE_FILE, add_person, deactivate_person, import_people, validate_people_path
 from versioned_md.sync import SyncApplication
 
 app = typer.Typer(
@@ -91,9 +91,17 @@ def doc_retire(
 def doc_import(
     source: str = typer.Option(..., "--source", "-s", help="Source markdown file or directory to import."),
     category: str = typer.Option("", "--category", "-c", help="Target category (strict, draft, or reference)."),
-    document_id: str = typer.Option("", "--document-id", "-d", help="4-digit document ID for strict documents (ignored for directories)."),
+    document_id: str = typer.Option(
+        "", "--document-id", "-i", help="4-digit document ID for strict documents (ignored for directories)."
+    ),
     directory: str = typer.Option(".", "--dir", "-d", help="Repository directory (default: current)."),
-    subdirectory: str = typer.Option("", "--subdirectory", "--subdir", "-S", help="Subdirectory within category to place the imported content (e.g. 'analysis' for docs/reference/analysis)."),
+    subdirectory: str = typer.Option(
+        "",
+        "--subdirectory",
+        "--subdir",
+        "-S",
+        help="Subdirectory within the category for the imported content (e.g. 'analysis' for docs/reference/analysis).",
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview the import without writing files."),
     force: bool = typer.Option(False, "--force", "-f", help="Overwrite existing document at destination."),
     skip_existing: bool = typer.Option(False, "--skip-existing", "-k", help="Skip if destination already exists."),
@@ -158,7 +166,7 @@ def doc(
         categories = ("strict", "draft", "reference")
         doc_lists: dict[str, list[dict]] = {cat: [] for cat in categories}
         for cat in categories:
-            cat_dir = repo_dir / "docs" / cat
+            cat_dir = repo_dir / CAT_DIR_MAP[cat]
             if not cat_dir.exists():
                 continue
             for md_file in cat_dir.rglob("*.md"):
@@ -170,17 +178,15 @@ def doc(
 
         for cat in categories:
             docs = doc_lists[cat]
-            cat_dir_obj = repo_dir / "docs" / cat
-            if docs and cat_dir_obj.exists():
-                if docs:
-                    typer.echo(f"\n  {cat.upper()} ({len(docs)} documents)")
-                    for meta in docs:
-                        title = meta.get("title", "?")
-                        did = meta.get("documentId", "")
-                        version = meta.get("version", "?")
-                        status = meta.get("status", "active")
-                        status_str = " [retired]" if status == "retired" else ""
-                        typer.echo(f"    {title:<40} @{did or '---':<7} v{version}{status_str}")
+            if docs:
+                typer.echo(f"\n  {cat.upper()} ({len(docs)} documents)")
+                for meta in docs:
+                    title = meta.get("title", "?")
+                    did = meta.get("documentId", "")
+                    version = meta.get("version", "?")
+                    status = meta.get("status", "active")
+                    status_str = " [retired]" if status == "retired" else ""
+                    typer.echo(f"    {title:<40} @{did or '---':<7} v{version}{status_str}")
 
         return
 
@@ -273,8 +279,8 @@ def people_add(
     ),
 ):
     """Add a person to the repository's people.json."""
-    repo_dir = Path(directory)
-    people_path = validate_people_path(repo_dir)
+    # No validate_people_path here: adding the first person creates people.json
+    people_path = Path(directory) / PEOPLE_FILE
     has_args = bool(name or handle or initials)
     is_tty = os.isatty(sys.stdin.fileno()) and os.isatty(sys.stdout.fileno())
     interactive = not has_args and is_tty
@@ -369,8 +375,9 @@ def meta_validate(
             typer.echo(f"Error: File '{path}' not found.", err=True)
             sys.exit(1)
     else:
-        for md_file in repo_dir.rglob("*.md"):
-            files_to_check.append(md_file)
+        # Only documents have a .meta.json: skip README.md, template/ and other markdown
+        for category_dir in ("strict", "drafts", "reference", "retired"):
+            files_to_check.extend(sorted((repo_dir / "docs" / category_dir).rglob("*.md")))
 
     all_ok = True
     for check_path in files_to_check:

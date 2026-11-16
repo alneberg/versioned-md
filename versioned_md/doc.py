@@ -3,7 +3,6 @@
 import json
 import logging
 import os
-import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -22,13 +21,6 @@ DOC_BODY_TEMPLATE = """# {title}
 <!-- Add document content below -->
 
 """
-
-
-def _ensure_people_json(repo_dir: Path) -> None:
-    """Verify people.json exists in the repo."""
-    if not (repo_dir / "people.json").exists():
-        log.error("people.json not found. Run 'versioned-md init .' first.")
-        sys.exit(1)
 
 
 def _git_info() -> tuple[str, str]:
@@ -658,37 +650,17 @@ class DocPromote:
         meta["lastUpdated"] = datetime.now(UTC).strftime("%Y-%m-%d")
         meta["updatedBy"], _ = _git_info()
 
-        # Handle .meta.json — move from old location
-        old_meta_path = src_path.with_suffix(".meta.json")
-        new_meta_path = target_path.with_suffix(".meta.json")
-        if source_in_same_dir := src_path.parent == target_path.parent:
-            old_meta_path = target_path.with_suffix(".meta.json")
-            new_meta_path = old_meta_path
-        if old_meta_path.exists() and not source_in_same_dir:
-            import shutil
-
-            shutil.copy2(old_meta_path, new_meta_path)
-            # Will be updated further below
-        elif old_meta_path.exists():
-            import shutil
-
-            shutil.copy2(old_meta_path, new_meta_path)
-            new_meta_path = old_meta_path
-
-        # Rename in-progress doc to avoid conflict
         if target_path.exists():
             log.error(f"Target path already exists: {target_path}. Remove or rename '{target_path}' before promoting.")
             return 1
 
-        # Move the .md file
+        # Move the .md file, and write its .meta.json at the new location only
         import shutil
 
-        shutil.copy2(src_path, target_path)
-        src_path.unlink()
-        log.info(f"Promoted: {src_path} -> {target_path}")
-
-        # Update .meta.json at new location
+        shutil.move(src_path, target_path)
+        src_path.with_suffix(".meta.json").unlink(missing_ok=True)
         _save_meta(target_path, meta)
+        log.info(f"Promoted: {src_path} -> {target_path}")
 
         log.info(f"  documentId: {meta.get('documentId')}")
         return 0
@@ -741,8 +713,8 @@ class DocRetire:
 
         import shutil
 
-        shutil.copy2(src_path, new_path)
-        src_path.unlink()
+        shutil.move(src_path, new_path)
+        src_path.with_suffix(".meta.json").unlink(missing_ok=True)
         log.info(f"Retired: {src_path} -> {new_path}")
 
         # Update .meta.json

@@ -4,8 +4,6 @@ Each test drives a generated docs repo through a pull request: branch, commit,
 check-header on the PR, approvals, a merge commit on main, and update-metadata.
 """
 
-import pytest
-
 from tests.conftest import make_source_repo
 
 
@@ -334,7 +332,6 @@ def test_merge_of_deleted_document_writes_no_meta(docs_repo, gnu_grep):
     assert not (docs_repo.path / md_path).with_suffix(".meta.json").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="doc retire moves the .md but leaves the old .meta.json behind")
 def test_merge_of_retired_document_leaves_no_orphan_meta(docs_repo, gnu_grep):
     md_path = merge_new_draft(docs_repo)
     docs_repo.start_branch("retire")

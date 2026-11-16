@@ -2,8 +2,6 @@
 
 import sys
 
-import pytest
-
 from tests.conftest import git_env, make_source_repo, run
 
 
@@ -15,14 +13,23 @@ def test_new_repository_passes_meta_validate_for_docs(docs_repo):
         assert result.returncode == 0, result.stdout
 
 
-@pytest.mark.xfail(strict=True, reason="meta validate scans every .md in the repo, including README.md and template/")
 def test_new_repository_passes_meta_validate(docs_repo):
     result = docs_repo.cli("meta", "validate")
 
     assert result.returncode == 0, result.stdout
 
 
-@pytest.mark.xfail(strict=True, reason="people add refuses to run without people.json, which create does not make")
+def test_meta_validate_reports_invalid_document(docs_repo):
+    meta = docs_repo.read_meta("docs/strict/1001.md")
+    meta["unknownField"] = "x"
+    docs_repo.write_meta("docs/strict/1001.md", meta)
+
+    result = docs_repo.cli("meta", "validate")
+
+    assert result.returncode != 0
+    assert "docs/strict/1001.md: FAILED" in result.stdout
+
+
 def test_people_add_in_new_repository(tmp_path):
     result = run(
         [
@@ -82,11 +89,11 @@ def test_doc_promote_draft_to_strict(docs_repo):
     strict_path = f"docs/strict/{document_id}.md"
     assert docs_repo.read_meta(strict_path)["category"] == "strict"
     assert not (docs_repo.path / "docs/drafts/hello-world.md").exists()
+    assert not (docs_repo.path / "docs/drafts/hello-world.meta.json").exists()
     result = docs_repo.cli("meta", "validate", "--path", strict_path)
     assert result.returncode == 0, result.stdout
 
 
-@pytest.mark.xfail(strict=True, reason="doc retire writes 'retiredReason', which meta-schema.json does not allow")
 def test_doc_retire_is_valid(docs_repo):
     docs_repo.cli("doc", "create", "--title", "Hello World", "--category", "draft", "--description", "x")
 
@@ -95,6 +102,20 @@ def test_doc_retire_is_valid(docs_repo):
 
     result = docs_repo.cli("meta", "validate", "--path", "docs/retired/retired-hello-world.md")
     assert result.returncode == 0, result.stdout
+    assert docs_repo.read_meta("docs/retired/retired-hello-world.md")["status"] == "retired"
+    assert not (docs_repo.path / "docs/drafts/hello-world.meta.json").exists()
+
+
+def test_doc_promote_refuses_existing_target_without_touching_it(docs_repo):
+    docs_repo.cli("doc", "create", "--title", "Hello World", "--category", "draft", "--description", "x")
+    document_id = docs_repo.read_meta("docs/drafts/hello-world.md")["documentId"]
+    docs_repo.write(f"docs/strict/{document_id}.md", "# In the way\n")
+
+    result = docs_repo.cli("doc", "promote", "--path", "docs/drafts/hello-world.md", "--category", "strict")
+
+    assert result.returncode != 0
+    assert not (docs_repo.path / f"docs/strict/{document_id}.meta.json").exists()
+    assert (docs_repo.path / "docs/drafts/hello-world.meta.json").exists()
 
 
 def test_doc_import_with_git_history_is_valid(docs_repo, tmp_path):
@@ -143,11 +164,10 @@ def test_doc_import_records_source_repository(docs_repo, tmp_path):
     assert entry["message"] == "Write guide"
 
 
-@pytest.mark.xfail(strict=True, reason="--document-id and --dir share the short flag -d")
 def test_doc_import_short_flag_for_document_id(docs_repo, tmp_path):
     source = make_source_repo(tmp_path)
 
-    result = docs_repo.cli("doc", "import", "-s", str(source), "-c", "strict", "-d", "1500")
+    result = docs_repo.cli("doc", "import", "-s", str(source), "-c", "strict", "-i", "1500")
 
     assert result.returncode == 0, result.stderr
     assert docs_repo.read_meta("docs/strict/1500.md")["documentId"] == "1500"

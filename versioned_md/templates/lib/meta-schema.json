@@ -69,6 +69,10 @@
       "type": "string",
       "description": "Person handle who last changed status"
     },
+    "retiredReason": {
+      "type": "string",
+      "description": "Why the document was retired"
+    },
     "originalAuthor": {
       "type": "string",
       "description": "Author of the oldest version of an imported document"
