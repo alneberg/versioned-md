@@ -126,10 +126,6 @@ def test_check_header_allows_editing_document_body(docs_repo, gnu_grep):
     assert result.returncode == 0, result.output
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="README: all fields of existing history entries are locked; only version and updated_by are checked",
-)
 def test_check_header_rejects_rewritten_history_date(docs_repo, gnu_grep):
     md_path = merge_new_draft(docs_repo)
     edit_on_branch(docs_repo, "rewrite-date", md_path)
@@ -142,9 +138,24 @@ def test_check_header_rejects_rewritten_history_date(docs_repo, gnu_grep):
     result = docs_repo.check_pr(number)
 
     assert result.returncode != 0
+    assert "'last_updated' changed" in result.output
 
 
-@pytest.mark.xfail(strict=True, reason="README: mutable fields may only change together with the body; not checked")
+def test_check_header_rejects_removed_history_entry(docs_repo, gnu_grep):
+    md_path = merge_new_draft(docs_repo)
+    edit_on_branch(docs_repo, "drop-history", md_path)
+    meta = docs_repo.read_meta(md_path)
+    meta["version_history"] = []
+    docs_repo.write_meta(md_path, meta)
+    docs_repo.commit_all("Drop history")
+    number = docs_repo.open_pr("drop-history", "alice")
+
+    result = docs_repo.check_pr(number)
+
+    assert result.returncode != 0
+    assert "entry was removed" in result.output
+
+
 def test_check_header_rejects_title_change_without_body_change(docs_repo, gnu_grep):
     md_path = merge_new_draft(docs_repo)
     docs_repo.start_branch("rename-only")
@@ -157,6 +168,21 @@ def test_check_header_rejects_title_change_without_body_change(docs_repo, gnu_gr
     result = docs_repo.check_pr(number)
 
     assert result.returncode != 0
+    assert "'title' changed" in result.output
+
+
+def test_check_header_allows_title_change_with_body_change(docs_repo, gnu_grep):
+    md_path = merge_new_draft(docs_repo)
+    edit_on_branch(docs_repo, "rename", md_path)
+    meta = docs_repo.read_meta(md_path)
+    meta["title"] = "Renamed"
+    docs_repo.write_meta(md_path, meta)
+    docs_repo.commit_all("Rename with body change")
+    number = docs_repo.open_pr("rename", "alice")
+
+    result = docs_repo.check_pr(number)
+
+    assert result.returncode == 0, result.output
 
 
 # --- update-metadata (push to main) ----------------------------------------------------
@@ -231,7 +257,6 @@ def test_direct_push_does_not_run_update_metadata(docs_repo):
     assert result.skipped
 
 
-@pytest.mark.xfail(strict=True, reason="reviewer is taken from .meta.json ([] after doc create), never from the PR")
 def test_merge_records_approved_reviewers(docs_repo, gnu_grep):
     md_path = merge_new_draft(docs_repo)
 
@@ -240,7 +265,6 @@ def test_merge_records_approved_reviewers(docs_repo, gnu_grep):
     assert meta["version_history"][0]["reviewer"] == ["bob"]
 
 
-@pytest.mark.xfail(strict=True, reason="updatedBy is the merge commit's author name, not the PR author's handle")
 def test_merge_records_pr_author_handle(docs_repo, gnu_grep):
     md_path = merge_new_draft(docs_repo)
 
@@ -249,7 +273,6 @@ def test_merge_records_pr_author_handle(docs_repo, gnu_grep):
     assert meta["version_history"][0]["updated_by"] == "alice"
 
 
-@pytest.mark.xfail(strict=True, reason="update-metadata treats every changed .md as a document, also outside docs/")
 def test_merge_ignores_markdown_outside_docs(docs_repo, gnu_grep):
     docs_repo.start_branch("readme")
     docs_repo.write("README.md", "# Changed readme\n")
@@ -262,7 +285,20 @@ def test_merge_ignores_markdown_outside_docs(docs_repo, gnu_grep):
     assert not (docs_repo.path / "README.meta.json").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="update-metadata writes a .meta.json for the deleted path of a moved document")
+def test_merge_of_deleted_document_writes_no_meta(docs_repo, gnu_grep):
+    md_path = merge_new_draft(docs_repo)
+    docs_repo.start_branch("delete")
+    docs_repo.git("rm", md_path, md_path.removesuffix(".md") + ".meta.json")
+    docs_repo.commit_all("Delete document")
+    number = docs_repo.open_pr("delete", "alice")
+
+    result = docs_repo.merge_pr(number)
+
+    assert result.returncode == 0, result.output
+    assert not (docs_repo.path / md_path).with_suffix(".meta.json").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="doc retire moves the .md but leaves the old .meta.json behind")
 def test_merge_of_retired_document_leaves_no_orphan_meta(docs_repo, gnu_grep):
     md_path = merge_new_draft(docs_repo)
     docs_repo.start_branch("retire")

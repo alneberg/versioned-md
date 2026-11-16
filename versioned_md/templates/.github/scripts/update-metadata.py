@@ -33,11 +33,16 @@ from lib.metadata import (
     load_meta,
     save_meta,
 )
-from lib.reviewers import fetch_reviewers
+from lib.reviewers import fetch_pr_author, fetch_reviewers
 
 
 def changed_md_files(base_ref: str, head_ref: str) -> list[str]:
-    """Return list of changed ``*.md`` file paths between two refs."""
+    """Return changed documents between two refs.
+
+    Only ``*.md`` files inside a category directory under ``docs/`` count as
+    documents. Files that no longer exist (deleted, or moved by promote or
+    retire) are left out, so no ``.meta.json`` is written for them.
+    """
     import subprocess
 
     cmd = [
@@ -54,7 +59,7 @@ def changed_md_files(base_ref: str, head_ref: str) -> list[str]:
     if result.returncode != 0:
         return []
     lines = result.stdout.strip().splitlines()
-    return [l for l in lines if l.endswith(".md")]
+    return [l for l in lines if l.endswith(".md") and category_dir(l) is not None and Path(l).exists()]
 
 
 def validate_strict_filename(md_path: Path) -> bool:
@@ -90,14 +95,14 @@ def validate_strict_filenames(all_md_files: list[str]) -> bool:
     return ok
 
 
-def update_single_file(md_path: str, repo: str, pr_number: int | None, reviewers: list[str]) -> None:
+def update_single_file(md_path: str, pr_number: int | None, reviewers: list[str], author: str) -> None:
     """Update .meta.json for a single document file.
 
     Args:
         md_path: Relative path to the .md file (from repo root).
-        repo: Repository in ``owner/name`` format.
         pr_number: PR number, or None (for non-PR merges).
         reviewers: List of approved reviewer logins.
+        author: Handle of the person who made the change.
     """
     path = Path(md_path)
     meta_path = path.with_suffix(".meta.json")
@@ -136,18 +141,9 @@ def update_single_file(md_path: str, repo: str, pr_number: int | None, reviewers
     # Derive fields from git
     commit_sha = get_latest_commit_sha()
     commit_date = get_commit_date()
-    author = read_commit_author()
 
-    # Use reviewer list from PR if available; fall back to what's already set
-    reviewer_list = meta_json.get("reviewer")
-    if reviewer_list is None and reviewers:
-        reviewer_list = reviewers
-    elif isinstance(reviewer_list, list):
-        reviewer_list = reviewer_list
-    elif isinstance(reviewer_list, str):
-        reviewer_list = [r.strip() for r in reviewer_list.split(",") if r.strip()]
-    else:
-        reviewer_list = []
+    # The reviewers are the ones who approved this change, not those of earlier versions
+    reviewer_list = reviewers
 
     # Bump version
     new_version = bump_version(meta_json)
@@ -236,6 +232,13 @@ def main() -> int:
         reviewers = fetch_reviewers(pr_number, repo, token)
         print(f"Fetched {len(reviewers)} reviewers for PR #{pr_number}: {reviewers}")
 
+        # The merge commit is authored by whoever pressed merge, so ask GitHub who opened the PR
+        author = fetch_pr_author(pr_number, repo, token)
+        if not author:
+            print(f"ERROR: could not fetch the author of PR #{pr_number}", file=sys.stderr)
+            return 1
+        print(f"PR #{pr_number} was opened by {author}")
+
         # Validate that all approved reviewers exist in people.json
         import subprocess
 
@@ -261,6 +264,7 @@ def main() -> int:
             print("WARNING: people.json not found. Skipping reviewer validation.", file=sys.stderr)
     else:
         reviewers = []
+        author = read_commit_author()
         print(f"No PR number found in commit message: '{commit_msg}'")
 
     # Step 2: Determine base ref (parent of merge commit)
@@ -291,7 +295,7 @@ def main() -> int:
 
     # Step 4: Update each file
     for md_file in md_files:
-        update_single_file(md_file, repo, pr_number, reviewers)
+        update_single_file(md_file, pr_number, reviewers, author)
 
     # Step 5: Validate documentId uniqueness across all strict docs
     all_md_files = (
