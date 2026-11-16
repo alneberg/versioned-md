@@ -211,7 +211,7 @@ The output shows:
   [DRY RUN] version_history: 3 entries
 ```
 
-### Step 2: Import Without Version History (New Document)
+### Step 2: Import a Plain Markdown File (History From Git)
 
 ```bash
 versioned-md doc import \
@@ -220,8 +220,14 @@ versioned-md doc import \
 ```
 
 - Creates `docs/drafts/pipeline-document.md` with the source content as the body
-- Creates `docs/drafts/pipeline-document.meta.json` with empty `version_history`
+- Creates `docs/drafts/pipeline-document.meta.json`
 - documentId is auto-assigned since no source `.meta.json` exists
+- If the source file is in a git repository, each commit that touched it becomes a `version_history`
+  entry with `action: "imported"`, keeping the commit's own author, date and message, plus
+  `source_repo` (`<repository url>#<commit>`). Otherwise `version_history` is empty.
+- The top-level `version`, `lastUpdated` and `updatedBy` describe the latest imported entry, and
+  `originalAuthor` / `originalDate` the oldest. You, the importer, are recorded by CI as the next
+  version when the import PR is merged.
 
 ### Step 3: Import with Version History (From Another versioned-md Repo)
 
@@ -337,6 +343,7 @@ Either use `--force` or `--skip-existing` depending on whether you want to repla
 ### Notes
 
 - The Markdown body is written as plain text — no frontmatter is generated
-- If a source `.meta.json` exists but is invalid JSON, the import continues with empty history and a warning
+- If a source `.meta.json` exists but is invalid JSON, it is ignored with a warning and the history is read from git
+- Importing a directory skips hidden directories such as `.git/`
 - The `version_history` merge logic keeps entries that match by version number — no duplicates from the same version
 - For the CI to validate after import, remember to commit and push the changes and open a PR

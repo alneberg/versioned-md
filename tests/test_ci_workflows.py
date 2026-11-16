@@ -6,6 +6,8 @@ check-header on the PR, approvals, a merge commit on main, and update-metadata.
 
 import pytest
 
+from tests.conftest import make_source_repo
+
 
 def create_draft(repo, branch: str, title: str, as_user: str = "alice") -> str:
     """Create a draft on a new branch and commit it. Returns the .md path."""
@@ -185,6 +187,19 @@ def test_check_header_allows_title_change_with_body_change(docs_repo, gnu_grep):
     assert result.returncode == 0, result.output
 
 
+def test_check_header_passes_for_imported_document(docs_repo, tmp_path):
+    source = make_source_repo(tmp_path)
+    docs_repo.start_branch("import")
+    result = docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+    assert result.returncode == 0, result.stderr
+    docs_repo.commit_all("Import guide")
+    number = docs_repo.open_pr("import", "alice")
+
+    result = docs_repo.check_pr(number)
+
+    assert result.returncode == 0, result.output
+
+
 # --- update-metadata (push to main) ----------------------------------------------------
 
 
@@ -232,6 +247,27 @@ def test_metadata_produced_by_ci_passes_its_own_check(docs_repo, gnu_grep):
     result = docs_repo.check_pr(number)
 
     assert result.returncode == 0, result.output
+
+
+def test_merge_of_imported_document_continues_its_history(docs_repo, tmp_path, gnu_grep):
+    source = make_source_repo(tmp_path)
+    docs_repo.start_branch("import")
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+    docs_repo.commit_all("Import guide")
+    number = docs_repo.open_pr("import", "alice")
+    docs_repo.approve(number, "bob")
+
+    result = docs_repo.merge_pr(number)
+
+    assert result.returncode == 0, result.output
+    meta = docs_repo.read_meta("docs/reference/guide.md")
+    assert meta["version"] == "3"
+    assert meta["updatedBy"] == "alice"
+    assert [(entry["version"], entry["updated_by"]) for entry in meta["version_history"]] == [
+        ("1", "Alice Andersson"),
+        ("2", "Bob Berg"),
+        ("3", "alice"),
+    ]
 
 
 def test_merge_rejects_squash_merge(docs_repo, gnu_grep):
