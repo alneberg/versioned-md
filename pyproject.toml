@@ -44,3 +44,13 @@ select = ["E", "F", "W", "I", "UP"]
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["versioned_md*"]
+
+# The templates are copied into new documentation repositories, so every file must ship,
+# including dotfiles such as .github/ and .gitignore that a plain '*' does not match
+[tool.setuptools.package-data]
+versioned_md = [
+    "meta-schema.json",
+    "templates/**/*",
+    "templates/**/.*",
+    "templates/.github/**/*",
+]

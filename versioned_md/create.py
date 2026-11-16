@@ -94,8 +94,8 @@ def render_template(template_dir: Path, outdir: Path, context: dict, force: bool
 
         out_path = outdir / rel_path
 
-        # Skip Python caches and temp files
-        if any(s in str(template_file) for s in [".pyc", "__pycache__", ".pyo", ".pyd"]):
+        # Skip Python and linter caches and temp files
+        if any(s in str(template_file) for s in [".pyc", "__pycache__", ".pyo", ".pyd", ".ruff_cache"]):
             continue
 
         # Skip files that should only exist in nf-core org repos
