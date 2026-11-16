@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from lib.metadata import (
+    MUTABLE_TOP_LEVEL_KEYS,
     category_dir,
     find_changed_md_refs,
     find_changed_meta_refs,
@@ -176,6 +177,17 @@ def _check_meta_file(meta_path: Path, base_ref: str, pr_ref: str) -> list[str]:
         # Validate version_history
         pr_validation_errors = validate_meta_pr(base_data, pr_data)
         errors.extend(pr_validation_errors)
+
+        # Mutable fields may only change together with the document itself
+        md_path = str(meta_path).removesuffix(".meta.json") + ".md"
+        body_changed = _git_show(base_ref, md_path) != _git_show(pr_ref, md_path)
+        if not body_changed:
+            for key in MUTABLE_TOP_LEVEL_KEYS:
+                if base_data.get(key) != pr_data.get(key):
+                    errors.append(
+                        f"'{key}' changed in {meta_path} without a change to {md_path}. "
+                        f"Mutable fields may only change together with the document."
+                    )
 
     return errors
 
