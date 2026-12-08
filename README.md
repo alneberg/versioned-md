@@ -112,7 +112,7 @@ versioned-md doc create \
 versioned-md people add --name "John Smith" --handle "john" --initials "JS"
 
 # Promote a draft to strict
-versioned-md doc promote docs/drafts/hello-world.md --category strict
+versioned-md doc promote --path docs/drafts/hello-world.md --category strict
 
 # Push to GitHub
 git remote add origin git@github.com:your-org/my-docs.git
@@ -181,10 +181,10 @@ The typical workflow for managing documents:
 versioned-md doc create --title "My Feature" --category draft
 
 # 2. Promote to strict
-versioned-md doc promote docs/drafts/my-feature.md --category strict
+versioned-md doc promote --path docs/drafts/my-feature.md --category strict
 
 # 3. Retire a document (moves to docs/retired/)
-versioned-md doc retire docs/strict/1001-old-doc.md --reason "Replaced by 1020"
+versioned-md doc retire --path docs/strict/1001.md --reason "Replaced by 1020"
 ```
 
 ### Document Lifecycle
