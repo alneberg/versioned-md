@@ -162,7 +162,7 @@ def _import_source(source_file: Path) -> str:
     return str(source_file.resolve())
 
 
-def _get_git_history(file_path: Path, max_commits: int = 50) -> list[dict]:
+def _get_git_history(file_path: Path, max_commits: int = 10) -> list[dict]:
     """Extract git commit history from a file, even if it's in a different git repo.
 
     Returns a list of version_history entries with:
