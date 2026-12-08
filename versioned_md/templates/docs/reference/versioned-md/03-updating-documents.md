@@ -222,9 +222,10 @@ versioned-md doc import \
 - Creates `docs/drafts/pipeline-document.md` with the source content as the body
 - Creates `docs/drafts/pipeline-document.meta.json`
 - documentId is auto-assigned since no source `.meta.json` exists
-- If the source file is in a git repository, each commit that touched it becomes a `version_history`
-  entry with `action: "imported"`, keeping the commit's own author, date and message, plus
-  `source_repo` (`<repository url>#<commit>`). Otherwise `version_history` is empty.
+- If the source file is in a git repository, each of the last 10 commits that touched it becomes a
+  `version_history` entry with `action: "imported"`, keeping the commit's own author, date and
+  message, plus `source_repo` (`<repository url>#<commit>`). Older commits are left out, so
+  version 1 is the oldest of those 10. Otherwise `version_history` is empty.
 - The top-level `version`, `lastUpdated` and `updatedBy` describe the latest imported entry.
   Merging the import PR does not add a version: CI only fills in `commitHash`, `prNumber` and
   the reviewers of the import PR. The next PR that changes the document becomes the next version.
