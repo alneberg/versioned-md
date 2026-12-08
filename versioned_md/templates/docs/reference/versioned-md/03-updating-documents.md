@@ -225,10 +225,13 @@ versioned-md doc import \
 - If the source file is in a git repository, each commit that touched it becomes a `version_history`
   entry with `action: "imported"`, keeping the commit's own author, date and message, plus
   `source_repo` (`<repository url>#<commit>`). Otherwise `version_history` is empty.
-- The top-level `version`, `lastUpdated` and `updatedBy` describe the latest imported entry, and
-  `originalAuthor` / `originalDate` the oldest. Merging the import PR does not add a version: CI
-  only fills in `commitHash`, `prNumber` and the reviewers of the import PR. The next PR that
-  changes the document becomes the next version.
+- The top-level `version`, `lastUpdated` and `updatedBy` describe the latest imported entry.
+  Merging the import PR does not add a version: CI only fills in `commitHash`, `prNumber` and
+  the reviewers of the import PR. The next PR that changes the document becomes the next version.
+  Without any imported history, the merge makes the document version 1 as usual.
+- An `imported` field records the `source` (`<repository url>#<commit>`, or the file's path when
+  the source has no remote), the `date` of the import and who ran it (`by`). Only CI may change it
+  after the import is merged.
 
 ### Step 3: Import with Version History (From Another versioned-md Repo)
 

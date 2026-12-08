@@ -27,7 +27,7 @@ except Exception:
 PROTECTED_TOP_LEVEL_KEYS = (
     "category", "documentId", "status",
     "version", "lastUpdated", "updatedBy",
-    "reviewer", "commitHash", "prNumber",
+    "reviewer", "commitHash", "prNumber", "imported",
 )
 
 # Top-level fields that users are allowed to change in a PR
