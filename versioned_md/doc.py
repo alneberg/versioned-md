@@ -245,7 +245,7 @@ def _build_imported_meta(
     The history comes from the source's .meta.json if it has one, otherwise from
     the git log of the source file. Every entry keeps its original author and date.
     The top-level version, lastUpdated and updatedBy describe the latest imported
-    entry; the importer is recorded by CI when the import is merged.
+    entry; merging the import does not add a version (see update-metadata.py).
     """
     import_author, _ = _git_info()
     meta_json = {
