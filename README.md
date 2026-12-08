@@ -316,7 +316,11 @@ versioned-md doc import -s my-file.md -c draft
 versioned-md doc import -s my-file.md -c draft --skip-history
 ```
 
-The `--skip-history` flag disables automatic `version_history` merging from the source `.meta.json`, useful when importing documents that already exist in the target repo.
+Without a companion `.meta.json`, the history is read from git instead: each of the last 10 commits that touched the source file becomes an `imported` entry with its own author, date and message. Older commits are left out, so version 1 is the oldest of those 10. The top-level `version`, `lastUpdated` and `updatedBy` then describe the latest imported version. Merging the import PR does not add a version: CI only fills in `commitHash`, `prNumber` and the reviewers of the import PR, so the last original author stays as `updatedBy` until the document is next changed.
+
+Every import also gets an `imported` field in its `.meta.json` with the `source` (repository URL and commit, or the file's path), the `date` and who ran the import (`by`).
+
+The `--skip-history` flag disables both, useful when importing documents that already exist in the target repo.
 
 ## Standard Operating Procedures
 

@@ -1,10 +1,11 @@
 """Tests of the versioned-md CLI inside a generated docs repository."""
 
+import json
 import sys
 
 import pytest
 
-from tests.conftest import git_env, run
+from tests.conftest import git_env, make_source_repo, run
 
 
 def test_new_repository_passes_meta_validate_for_docs(docs_repo):
@@ -97,20 +98,6 @@ def test_doc_retire_is_valid(docs_repo):
     assert result.returncode == 0, result.stdout
 
 
-def make_source_repo(tmp_path):
-    """A separate git repo with a markdown file edited by two people."""
-    source = tmp_path / "source"
-    source.mkdir()
-    run(["git", "init", "-b", "main"], source)
-    (source / "guide.md").write_text("# Guide\n\nFirst version.\n", encoding="utf-8")
-    run(["git", "add", "guide.md"], source)
-    run(["git", "commit", "-m", "Write guide"], source, git_env("alice"))
-    (source / "guide.md").write_text("# Guide\n\nSecond version.\n", encoding="utf-8")
-    run(["git", "commit", "-am", "Improve guide"], source, git_env("bob"))
-    return source / "guide.md"
-
-
-@pytest.mark.xfail(strict=True, reason="imported history and originalAuthor/originalDate do not match meta-schema.json")
 def test_doc_import_with_git_history_is_valid(docs_repo, tmp_path):
     source = make_source_repo(tmp_path)
 
@@ -134,6 +121,58 @@ def test_doc_import_keeps_each_commit_author(docs_repo, tmp_path):
     assert {entry["action"] for entry in history} == {"imported"}
 
 
+def test_doc_import_top_level_fields_describe_latest_version(docs_repo, tmp_path):
+    source = make_source_repo(tmp_path)
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    meta = docs_repo.read_meta("docs/reference/guide.md")
+    assert meta["version"] == "2"
+    assert meta["updatedBy"] == "Bob Berg"
+    assert "originalAuthor" not in meta
+
+
+def test_doc_import_records_who_imported_from_where(docs_repo, tmp_path):
+    source = make_source_repo(tmp_path)
+    docs_repo.git("config", "user.name", "Carol Carlsson")
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    imported = docs_repo.read_meta("docs/reference/guide.md")["imported"]
+    assert imported["by"] == "Carol Carlsson"
+    assert imported["source"] == str(source.resolve())  # the source repo has no remote
+    result = docs_repo.cli("meta", "validate", "--path", "docs/reference/guide.md")
+    assert result.returncode == 0, result.stdout
+
+
+def test_doc_import_keeps_actions_from_source_meta_json(docs_repo, tmp_path):
+    source = tmp_path / "notes.md"
+    source.write_text("# Notes\n\nSome notes.\n", encoding="utf-8")
+    history = [
+        {"version": "1", "updated_by": "alice", "last_updated": "2026-01-10", "action": "created"},
+        {"version": "2", "updated_by": "bob", "last_updated": "2026-02-20"},
+    ]
+    source.with_suffix(".meta.json").write_text(json.dumps({"title": "Notes", "version_history": history}))
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    meta = docs_repo.read_meta("docs/reference/notes.md")
+    assert [entry["action"] for entry in meta["version_history"]] == ["created", "imported"]
+    assert meta["updatedBy"] == "bob"
+    assert "imported" in meta
+
+
+def test_doc_import_records_source_repository(docs_repo, tmp_path):
+    source = make_source_repo(tmp_path)
+    run(["git", "remote", "add", "origin", "git@github.com:acme/digit.git"], source.parent)
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    entry = docs_repo.read_meta("docs/reference/guide.md")["version_history"][0]
+    assert entry["source_repo"] == f"https://github.com/acme/digit#{entry['commit_hash']}"
+    assert entry["message"] == "Write guide"
+
+
 @pytest.mark.xfail(strict=True, reason="--document-id and --dir share the short flag -d")
 def test_doc_import_short_flag_for_document_id(docs_repo, tmp_path):
     source = make_source_repo(tmp_path)
@@ -142,3 +181,18 @@ def test_doc_import_short_flag_for_document_id(docs_repo, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert docs_repo.read_meta("docs/strict/1500.md")["documentId"] == "1500"
+
+
+def test_doc_import_directory(docs_repo, tmp_path):
+    source = make_source_repo(tmp_path)
+    (source.parent / "diagram.png").write_bytes(b"\x89PNG")
+
+    result = docs_repo.cli("doc", "import", "--source", str(source.parent), "--category", "reference", "-S", "ext")
+
+    assert result.returncode == 0, result.stderr
+    assert (docs_repo.path / "docs/reference/ext/diagram.png").exists()
+    assert not (docs_repo.path / "docs/reference/ext/.git").exists()
+    meta = docs_repo.read_meta("docs/reference/ext/guide.md")
+    assert [entry["updated_by"] for entry in meta["version_history"]] == ["Alice Andersson", "Bob Berg"]
+    result = docs_repo.cli("meta", "validate", "--path", "docs/reference/ext/guide.md")
+    assert result.returncode == 0, result.stdout

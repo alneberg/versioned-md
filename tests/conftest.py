@@ -38,6 +38,19 @@ def git_env(handle: str) -> dict:
     return env
 
 
+def make_source_repo(tmp_path):
+    """A separate git repo with a markdown file edited by two people."""
+    source = tmp_path / "source"
+    source.mkdir()
+    run(["git", "init", "-b", "main"], source)
+    (source / "guide.md").write_text("# Guide\n\nFirst version.\n", encoding="utf-8")
+    run(["git", "add", "guide.md"], source)
+    run(["git", "commit", "-m", "Write guide"], source, git_env("alice"))
+    (source / "guide.md").write_text("# Guide\n\nSecond version.\n", encoding="utf-8")
+    run(["git", "commit", "-am", "Improve guide"], source, git_env("bob"))
+    return source / "guide.md"
+
+
 class DocsRepo:
     """A docs repository created by ``versioned-md create``, with a bare ``origin`` and a fake GitHub."""
 
