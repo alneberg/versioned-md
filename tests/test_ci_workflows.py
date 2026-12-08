@@ -291,6 +291,39 @@ def test_edit_after_import_continues_its_history(docs_repo, tmp_path, gnu_grep):
     assert [entry["updated_by"] for entry in meta["version_history"]] == ["Alice Andersson", "Bob Berg", "alice"]
 
 
+def test_merge_of_import_without_history_becomes_version_1(docs_repo, tmp_path, gnu_grep):
+    source = tmp_path / "notes.md"
+    source.write_text("# Notes\n\nSome notes.\n", encoding="utf-8")
+    docs_repo.start_branch("import")
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+    docs_repo.commit_all("Import notes", as_user="carol")
+    number = docs_repo.open_pr("import", "carol")
+    docs_repo.approve(number, "alice")
+
+    result = docs_repo.merge_pr(number)
+
+    assert result.returncode == 0, result.output
+    meta = docs_repo.read_meta("docs/reference/notes.md")
+    assert meta["version"] == "1"
+    assert meta["updatedBy"] == "carol"
+    assert meta["imported"]["source"] == str(source.resolve())
+
+
+def test_check_header_rejects_changed_import_record(docs_repo, tmp_path, gnu_grep):
+    md_path = merge_import(docs_repo, tmp_path)
+    docs_repo.start_branch("edit-import")
+    meta = docs_repo.read_meta(md_path)
+    meta["imported"]["by"] = "Someone Else"
+    docs_repo.write_meta(md_path, meta)
+    docs_repo.commit_all("Change import record")
+    number = docs_repo.open_pr("edit-import", "alice")
+
+    result = docs_repo.check_pr(number)
+
+    assert result.returncode != 0
+    assert "imported" in result.output
+
+
 def test_merge_rejects_squash_merge(docs_repo, gnu_grep):
     create_draft(docs_repo, "add-draft", "Hello World")
     number = docs_repo.open_pr("add-draft", "alice")
