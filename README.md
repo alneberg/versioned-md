@@ -316,7 +316,7 @@ versioned-md doc import -s my-file.md -c draft
 versioned-md doc import -s my-file.md -c draft --skip-history
 ```
 
-Without a companion `.meta.json`, the history is read from git instead: every commit that touched the source file becomes an `imported` entry with its own author, date and message. The top-level `version`, `lastUpdated` and `updatedBy` then describe the latest imported version, and the person importing is recorded by CI as the next version when the import PR is merged.
+Without a companion `.meta.json`, the history is read from git instead: every commit that touched the source file becomes an `imported` entry with its own author, date and message. The top-level `version`, `lastUpdated` and `updatedBy` then describe the latest imported version. Merging the import PR does not add a version: CI only fills in `commitHash`, `prNumber` and the reviewers of the import PR, so the last original author stays as `updatedBy` until the document is next changed.
 
 The `--skip-history` flag disables both, useful when importing documents that already exist in the target repo.
 

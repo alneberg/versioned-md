@@ -131,8 +131,14 @@ def update_single_file(md_path: str, pr_number: int | None, reviewers: list[str]
     # Check if it's a promotion (old file in drafts → new file in strict)
     is_promotion = meta_json.get("category") == "strict" and not version_history
 
+    # An imported document with history has an originalAuthor but has never been through CI.
+    # Merging the import brings the document in; it is not a new version.
+    is_import = bool(meta_json.get("originalAuthor")) and not meta_json.get("commitHash")
+
     if is_promotion:
         print(f"  PROMOTE {md_path}")
+    elif is_import:
+        print(f"  IMPORT {md_path} (keeps the imported version and author)")
     elif is_strict_or_draft and not existing_doc_id:
         print(f"  NEW-DRAFT {md_path} (auto-assigned documentId)")
     else:
@@ -145,41 +151,43 @@ def update_single_file(md_path: str, pr_number: int | None, reviewers: list[str]
     # The reviewers are the ones who approved this change, not those of earlier versions
     reviewer_list = reviewers
 
-    # Bump version
-    new_version = bump_version(meta_json)
     meta_json["version_history"] = version_history
 
+    if not is_import:
+        # Bump version
+        new_version = bump_version(meta_json)
+        meta_json["version"] = new_version
+        meta_json["lastUpdated"] = commit_date
+        meta_json["updatedBy"] = author
+
+        # Build version_history entry
+        entry = {
+            "version": new_version,
+            "last_updated": commit_date,
+            "updated_by": author,
+            "reviewer": reviewer_list,
+            "commit_hash": commit_sha,
+            "pr_number": pr_number,
+        }
+
+        # Only append if not already present
+        existing_versions = {h.get("version") for h in version_history if h.get("version")}
+        if new_version not in existing_versions:
+            version_history.append(entry)
+        else:
+            print(f"    Skipping history append — version {new_version} already present")
+
     # Update .meta.json with auto-derived fields
-    meta_json["version"] = new_version
-    meta_json["lastUpdated"] = commit_date
-    meta_json["updatedBy"] = author
     meta_json["reviewer"] = reviewer_list
     meta_json["commitHash"] = commit_sha
     if pr_number:
         meta_json["prNumber"] = str(pr_number)
 
-    # Build version_history entry
-    entry = {
-        "version": new_version,
-        "last_updated": commit_date,
-        "updated_by": author,
-        "reviewer": reviewer_list,
-        "commit_hash": commit_sha,
-        "pr_number": pr_number,
-    }
-
-    # Only append if not already present (handles imported history in first PR)
-    existing_versions = {h.get("version") for h in version_history if h.get("version")}
-    if new_version not in existing_versions:
-        version_history.append(entry)
-    else:
-        print(f"    Skipping history append — version {new_version} already present")
-
     save_meta(path, meta_json)
 
-    print(f"    version → {new_version}")
-    print(f"    updatedBy → {author}")
-    print(f"    lastUpdated → {commit_date}")
+    print(f"    version → {meta_json['version']}")
+    print(f"    updatedBy → {meta_json['updatedBy']}")
+    print(f"    lastUpdated → {meta_json['lastUpdated']}")
     print(f"    documentId → {meta_json.get('documentId', 'N/A')}")
     print(f"    commitHash → {commit_sha}")
     if reviewer_list:
