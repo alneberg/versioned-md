@@ -1,5 +1,6 @@
 """Tests of the versioned-md CLI inside a generated docs repository."""
 
+import json
 import sys
 
 import pytest
@@ -128,8 +129,37 @@ def test_doc_import_top_level_fields_describe_latest_version(docs_repo, tmp_path
     meta = docs_repo.read_meta("docs/reference/guide.md")
     assert meta["version"] == "2"
     assert meta["updatedBy"] == "Bob Berg"
-    assert meta["originalAuthor"] == "Alice Andersson"
-    assert meta["originalDate"] == meta["version_history"][0]["last_updated"]
+    assert "originalAuthor" not in meta
+
+
+def test_doc_import_records_who_imported_from_where(docs_repo, tmp_path):
+    source = make_source_repo(tmp_path)
+    docs_repo.git("config", "user.name", "Carol Carlsson")
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    imported = docs_repo.read_meta("docs/reference/guide.md")["imported"]
+    assert imported["by"] == "Carol Carlsson"
+    assert imported["source"] == str(source.resolve())  # the source repo has no remote
+    result = docs_repo.cli("meta", "validate", "--path", "docs/reference/guide.md")
+    assert result.returncode == 0, result.stdout
+
+
+def test_doc_import_keeps_actions_from_source_meta_json(docs_repo, tmp_path):
+    source = tmp_path / "notes.md"
+    source.write_text("# Notes\n\nSome notes.\n", encoding="utf-8")
+    history = [
+        {"version": "1", "updated_by": "alice", "last_updated": "2026-01-10", "action": "created"},
+        {"version": "2", "updated_by": "bob", "last_updated": "2026-02-20"},
+    ]
+    source.with_suffix(".meta.json").write_text(json.dumps({"title": "Notes", "version_history": history}))
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    meta = docs_repo.read_meta("docs/reference/notes.md")
+    assert [entry["action"] for entry in meta["version_history"]] == ["created", "imported"]
+    assert meta["updatedBy"] == "bob"
+    assert "imported" in meta
 
 
 def test_doc_import_records_source_repository(docs_repo, tmp_path):

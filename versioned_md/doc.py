@@ -112,6 +112,56 @@ def _get_git_remote_url(repo_path: Path) -> str:
     return ""
 
 
+def _web_url(remote_url: str) -> str:
+    """Turn a git remote URL into a web URL, or '' if it is neither SSH nor HTTPS.
+
+    git@github.com:user/repo.git and https://github.com/user/repo.git both
+    become https://github.com/user/repo.
+    """
+    import re
+
+    if remote_url.startswith("git@"):
+        match = re.match(r"git@([^:]+):(.+?)(?:\.git)?$", remote_url)
+        if match:
+            domain, repo_path = match.groups()
+            return f"https://{domain}/{repo_path}"
+    elif remote_url.startswith("https://"):
+        return remote_url.removesuffix(".git")
+    return ""
+
+
+def _find_git_root(path: Path) -> Path | None:
+    """Return the root of the git repository containing *path*, or None."""
+    for directory in path.resolve().parents:
+        if (directory / ".git").exists():
+            return directory
+    return None
+
+
+def _git_user_name() -> str:
+    """Return the name of the person running the command, from git config."""
+    import subprocess
+
+    result = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True, check=False)
+    return result.stdout.strip()
+
+
+def _import_source(source_file: Path) -> str:
+    """Where a document is imported from: 'url#commit' of its git repository, or else its path."""
+    import subprocess
+
+    git_root = _find_git_root(source_file)
+    if git_root:
+        url = _web_url(_get_git_remote_url(git_root))
+        result = subprocess.run(
+            ["git", "-C", str(git_root), "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+        )
+        commit = result.stdout.strip()
+        if url and commit:
+            return f"{url}#{commit}"
+    return str(source_file.resolve())
+
+
 def _get_git_history(file_path: Path, max_commits: int = 50) -> list[dict]:
     """Extract git commit history from a file, even if it's in a different git repo.
 
@@ -124,32 +174,20 @@ def _get_git_history(file_path: Path, max_commits: int = 50) -> list[dict]:
     - action: 'imported'
     - message: commit message
     """
-    import re
     import subprocess
 
     if not file_path.exists():
         return []
 
-    # Find the git repo root for this file
-    dir_path = file_path.parent
-    git_root = None
-    while dir_path != dir_path.parent:
-        if (dir_path / ".git").exists():
-            git_root = dir_path
-            break
-        parent = dir_path.parent
-        if parent == dir_path:  # Reached root
-            break
-        dir_path = parent
-
+    git_root = _find_git_root(file_path)
     if not git_root:
         return []
 
-    # Get remote URL of the source repo
-    source_url = _get_git_remote_url(git_root)
+    # Web URL of the source repo, used for each entry's source_repo
+    source_url = _web_url(_get_git_remote_url(git_root))
 
     # Get relative path from git root
-    rel_path = str(file_path.relative_to(git_root))
+    rel_path = str(file_path.resolve().relative_to(git_root))
 
     # Get commit history
     cmd = [
@@ -185,19 +223,7 @@ def _get_git_history(file_path: Path, max_commits: int = 50) -> list[dict]:
             commit_hash = commit_hash.strip()
 
             # Create sourceRepo field with URL#hash format
-            source_repo = ""
-            if source_url:
-                # Clean up common URL formats
-                if source_url.startswith("git@"):
-                    # Convert git@github.com:user/repo.git to https://github.com/user/repo
-                    import re
-
-                    match = re.match(r"git@([^:]+):(.+?)(?:\.git)?$", source_url)
-                    if match:
-                        domain, repo_path = match.groups()
-                        source_repo = f"https://{domain}/{repo_path}#{commit_hash}"
-                elif source_url.startswith("https://"):
-                    source_repo = f"{source_url.removesuffix('.git')}#{commit_hash}"
+            source_repo = f"{source_url}#{commit_hash}" if source_url else ""
 
             history.append(
                 {
@@ -246,8 +272,10 @@ def _build_imported_meta(
     the git log of the source file. Every entry keeps its original author and date.
     The top-level version, lastUpdated and updatedBy describe the latest imported
     entry; merging the import does not add a version (see update-metadata.py).
+    The 'imported' field records where the document came from, when and by whom.
     """
-    import_author, _ = _git_info()
+    importer = _git_user_name()
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
     meta_json = {
         "title": title,
         "description": "",
@@ -255,11 +283,12 @@ def _build_imported_meta(
         "documentId": document_id,
         "status": "active",
         "version": "0",
-        "lastUpdated": datetime.now(UTC).strftime("%Y-%m-%d"),
-        "updatedBy": import_author,
+        "lastUpdated": today,
+        "updatedBy": importer,
         "reviewer": [],
         "commitHash": "",  # Will be filled by CI
         "prNumber": "",  # Will be filled by CI
+        "imported": {"source": _import_source(source_file), "date": today, "by": importer},
         "version_history": [],
     }
 
@@ -284,10 +313,8 @@ def _build_imported_meta(
             log.info("  version_history: no source .meta.json or git history found")
 
     if history:
-        first, last = history[0], history[-1]
+        last = history[-1]
         meta_json["version_history"] = history
-        meta_json["originalAuthor"] = first["updated_by"]
-        meta_json["originalDate"] = first["last_updated"]
         meta_json["version"] = last["version"]
         meta_json["lastUpdated"] = last["last_updated"]
         meta_json["updatedBy"] = last["updated_by"]

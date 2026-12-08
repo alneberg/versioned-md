@@ -69,15 +69,26 @@
       "type": "string",
       "description": "Person handle who last changed status"
     },
-    "originalAuthor": {
-      "type": "string",
-      "description": "Author of the oldest version of an imported document"
-    },
-    "originalDate": {
-      "type": "string",
-      "format": "date",
-      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-      "description": "Date of the oldest version of an imported document, in YYYY-MM-DD format"
+    "imported": {
+      "type": "object",
+      "description": "Set by 'doc import': where the document came from, when and by whom",
+      "required": ["source", "date", "by"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Source repository URL and commit ('url#commit'), or the source file's path"
+        },
+        "date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Date of the import in YYYY-MM-DD format"
+        },
+        "by": {
+          "type": "string",
+          "description": "Person who ran the import"
+        }
+      }
     },
     "version_history": {
       "type": "array",

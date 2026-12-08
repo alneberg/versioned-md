@@ -131,9 +131,9 @@ def update_single_file(md_path: str, pr_number: int | None, reviewers: list[str]
     # Check if it's a promotion (old file in drafts → new file in strict)
     is_promotion = meta_json.get("category") == "strict" and not version_history
 
-    # An imported document with history has an originalAuthor but has never been through CI.
-    # Merging the import brings the document in; it is not a new version.
-    is_import = bool(meta_json.get("originalAuthor")) and not meta_json.get("commitHash")
+    # An imported document has never been through CI. If it brings its own history, merging
+    # the import is not a new version. Without history it becomes version 1 as usual.
+    is_import = bool(meta_json.get("imported")) and not meta_json.get("commitHash") and bool(version_history)
 
     if is_promotion:
         print(f"  PROMOTE {md_path}")
