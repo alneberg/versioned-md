@@ -11,9 +11,9 @@ import typer
 from versioned_md.create import CreateApplication
 from versioned_md.doc import CAT_DIR_MAP, DocCreate, DocImport, DocPromote, DocRetire
 from versioned_md.doc import log as doc_log
-from versioned_md.metadata import validate_meta_json
 from versioned_md.people import PEOPLE_FILE, add_person, deactivate_person, import_people, validate_people_path
 from versioned_md.sync import SyncApplication
+from versioned_md.templates.lib.metadata import validate_meta_json
 
 app = typer.Typer(
     name="versioned-md",
@@ -161,7 +161,7 @@ def doc(
         sys.exit(1)
 
     if invisible:
-        from versioned_md.metadata import load_meta
+        from versioned_md.templates.lib.metadata import load_meta
 
         categories = ("strict", "draft", "reference")
         doc_lists: dict[str, list[dict]] = {cat: [] for cat in categories}
