@@ -206,12 +206,14 @@ def test_doc_import_short_flag_for_document_id(docs_repo, tmp_path):
 def test_doc_import_directory(docs_repo, tmp_path):
     source = make_source_repo(tmp_path)
     (source.parent / "diagram.png").write_bytes(b"\x89PNG")
+    (source.parent / ".DS_Store").write_bytes(b"\x00")
 
     result = docs_repo.cli("doc", "import", "--source", str(source.parent), "--category", "reference", "-S", "ext")
 
     assert result.returncode == 0, result.stderr
     assert (docs_repo.path / "docs/reference/ext/diagram.png").exists()
     assert not (docs_repo.path / "docs/reference/ext/.git").exists()
+    assert not (docs_repo.path / "docs/reference/ext/.DS_Store").exists()
     meta = docs_repo.read_meta("docs/reference/ext/guide.md")
     assert [entry["updated_by"] for entry in meta["version_history"]] == ["Alice Andersson", "Bob Berg"]
     result = docs_repo.cli("meta", "validate", "--path", "docs/reference/ext/guide.md")

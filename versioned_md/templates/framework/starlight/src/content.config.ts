@@ -43,9 +43,10 @@ const loader = {
       let title: string | undefined;
       let description: string | undefined;
       try {
-        const meta = JSON.parse(
-          await readFile(path.join(DOCS_DIR, `${id}.meta.json`), "utf-8"),
-        );
+        // The sidecar sits next to the source file. Not `${id}.meta.json`:
+        // ids are lowercased, and file names may not be.
+        const metaPath = (entry.filePath ?? path.join(DOCS_DIR, `${id}.md`)).replace(/\.md$/, ".meta.json");
+        const meta = JSON.parse(await readFile(metaPath, "utf-8"));
         title = meta.title;
         description = meta.description;
       } catch {

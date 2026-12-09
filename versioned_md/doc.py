@@ -419,12 +419,13 @@ def _slugify(text: str) -> str:
 
 
 def _visible_files(base_dir: Path) -> list[Path]:
-    """Find all files recursively in base_dir, skipping hidden directories such as .git."""
+    """Find all files recursively in base_dir, skipping hidden files and directories such as .git and .DS_Store."""
     results = []
     for root, dirs, files in os.walk(base_dir):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for f in files:
-            results.append(Path(root) / f)
+            if not f.startswith("."):
+                results.append(Path(root) / f)
     return results
 
 
