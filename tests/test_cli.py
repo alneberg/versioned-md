@@ -218,3 +218,33 @@ def test_doc_import_directory(docs_repo, tmp_path):
     assert [entry["updated_by"] for entry in meta["version_history"]] == ["Alice Andersson", "Bob Berg"]
     result = docs_repo.cli("meta", "validate", "--path", "docs/reference/ext/guide.md")
     assert result.returncode == 0, result.stdout
+
+
+def test_doc_import_title_from_first_h1(docs_repo, tmp_path):
+    source = tmp_path / "setup_notes.md"
+    source.write_text(
+        "Intro\n\n```bash\n# not a heading\n```\n\n## Overview\n\n# Zebra barcode printer\n", encoding="utf-8"
+    )
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    assert docs_repo.read_meta("docs/reference/setup-notes.md")["title"] == "Zebra barcode printer"
+
+
+def test_doc_import_title_from_first_heading_of_any_level(docs_repo, tmp_path):
+    source = tmp_path / "ngi-internal.md"
+    source.write_text("## ngi-internal.scilifelab.se\n\n### Access\n", encoding="utf-8")
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    assert docs_repo.read_meta("docs/reference/ngi-internal.md")["title"] == "ngi-internal.scilifelab.se"
+
+
+def test_doc_import_title_from_file_name_without_heading(docs_repo, tmp_path):
+    source = tmp_path / "TACA_documentation.md"
+    source.write_text("No headings here.\n", encoding="utf-8")
+
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
+
+    meta = docs_repo.read_meta("docs/reference/taca-documentation.md")
+    assert meta["title"] == "Taca Documentation"
