@@ -1025,6 +1025,8 @@ class DocImport:
 
         # Determine target path
         target_dir = repo_dir / CAT_DIR_MAP.get(self.category, f"docs/{self.category}")
+        if self.subdirectory:
+            target_dir = target_dir / self.subdirectory
         if self.category == "draft":
             title = source_path.stem.replace("-", " ").title()
             slug = _slugify(title)

@@ -220,6 +220,16 @@ def test_doc_import_directory(docs_repo, tmp_path):
     assert result.returncode == 0, result.stdout
 
 
+def test_doc_import_single_file_into_subdirectory(docs_repo, tmp_path):
+    source = make_source_repo(tmp_path)
+
+    result = docs_repo.cli("doc", "import", "-s", str(source), "-c", "reference", "-S", "ngi/servers")
+
+    assert result.returncode == 0, result.stderr
+    assert (docs_repo.path / "docs/reference/ngi/servers/guide.md").exists()
+    assert (docs_repo.path / "docs/reference/ngi/servers/guide.meta.json").exists()
+
+
 def test_doc_import_folder_pages_are_named_after_their_folder(docs_repo, tmp_path):
     source = tmp_path / "docs"
     (source / "smrnaseq").mkdir(parents=True)
