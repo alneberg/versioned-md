@@ -70,6 +70,19 @@ def test_check_header_rejects_reviewer_not_in_people_json(docs_repo):
     assert "Approved reviewer 'mallory' is not listed in people.json" in result.output
 
 
+def test_check_header_passes_for_branch_behind_main(docs_repo, gnu_grep):
+    # The branch starts before another document is merged and gets its CI metadata commit
+    create_draft(docs_repo, "second-draft", "Second")
+    docs_repo.git("checkout", "main")
+    merge_new_draft(docs_repo)
+
+    number = docs_repo.open_pr("second-draft", "alice")
+    docs_repo.approve(number, "bob")
+    result = docs_repo.check_pr(number)
+
+    assert result.returncode == 0, result.output
+
+
 def test_check_header_rejects_changed_protected_field(docs_repo, gnu_grep):
     md_path = merge_new_draft(docs_repo)
     edit_on_branch(docs_repo, "bump-version", md_path)

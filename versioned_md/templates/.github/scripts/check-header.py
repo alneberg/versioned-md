@@ -76,6 +76,14 @@ def _git_show(ref: str, path: str) -> str | None:
     return result.stdout
 
 
+
+def _merge_base(base_ref: str, pr_ref: str) -> str:
+    """The commit where the PR branch split off from the base branch."""
+    import subprocess
+
+    cmd = ["git", "merge-base", base_ref, pr_ref]
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.strip()
+
 def _check_md_file(md_path: Path, base_ref: str, pr_ref: str) -> list[str]:
     """Check a single .md file's companion .meta.json. Return list of error messages (empty = OK)."""
     errors: list[str] = []
@@ -338,35 +346,41 @@ def main() -> int:
                 _validate_people_in_people_json(args.pr_author, args.pr_number, args.repo, args.base_ref, token)
             )
 
+    # Compare with the commit the PR branched off, like GitHub's PR diff: what
+    # changed on main since then (other merges, CI metadata commits) is not part
+    # of this PR. people.json above is still read from the current main.
+    fork_point = _merge_base(args.base_ref, args.pr_ref)
+
     # Check changed .md files
-    md_files = find_changed_md_refs(args.base_ref, args.pr_ref)
+    md_files = find_changed_md_refs(fork_point, args.pr_ref)
     for mf in md_files:
         path = Path(mf)
         if not path.is_absolute():
             path = Path(".") / path
-        file_errors = _check_md_file(path, args.base_ref, args.pr_ref)
+        file_errors = _check_md_file(path, fork_point, args.pr_ref)
         errors.extend(file_errors)
 
         # Check strict unique documentId
+        category = None
         try:
             mf_pr_text = _git_show(args.pr_ref, str(path.with_suffix(".meta.json")))
             if mf_pr_text:
                 meta = _load_meta_from_text(mf_pr_text)
                 category = meta.get("category")
         except (json.JSONDecodeError, ValueError):
-            category = None
+            pass
 
         if category == "strict":
             unique_errors = _check_strict_uniqueness(path, args.pr_ref)
             errors.extend(unique_errors)
 
     # Check changed .meta.json files
-    meta_files = find_changed_meta_refs(args.base_ref, args.pr_ref)
+    meta_files = find_changed_meta_refs(fork_point, args.pr_ref)
     for mf in meta_files:
         path = Path(mf)
         if not path.is_absolute():
             path = Path(".") / path
-        file_errors = _check_meta_file(path, args.base_ref, args.pr_ref)
+        file_errors = _check_meta_file(path, fork_point, args.pr_ref)
         errors.extend(file_errors)
 
     if errors:
