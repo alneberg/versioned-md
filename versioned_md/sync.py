@@ -246,6 +246,14 @@ git push origin main
             pr_result = json.loads(resp.read().decode("utf-8"))
             pr_url = pr_result.get("html_url", "")
             log.info(f"Pull request created: {pr_url}")
+        except urllib.error.HTTPError as e:
+            # 422: a pull request from TEMPLATE is already open, and now has this update
+            if e.code == 422:
+                log.info("A pull request from TEMPLATE to main is already open; it now includes this update.")
+                return
+            log.warning(f"Failed to create PR: {e}")
+            log.info("You can create the PR manually:")
+            log.info("  gh pr create --base main --head TEMPLATE")
         except Exception as e:
             log.warning(f"Failed to create PR: {e}")
             log.info("You can create the PR manually:")
