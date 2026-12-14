@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -110,8 +111,6 @@ def _web_url(remote_url: str) -> str:
     git@github.com:user/repo.git and https://github.com/user/repo.git both
     become https://github.com/user/repo.
     """
-    import re
-
     if remote_url.startswith("git@"):
         match = re.match(r"git@([^:]+):(.+?)(?:\.git)?$", remote_url)
         if match:
@@ -246,6 +245,32 @@ def _read_source_meta(source_file: Path) -> dict:
     except json.JSONDecodeError:
         log.warning(f"Ignoring invalid {source_meta_path}")
         return {}
+
+
+def _import_title(source_file: Path, body: str) -> str:
+    """Title for an imported document.
+
+    The first '#' heading, otherwise the first heading of any level, otherwise
+    the file name. Lines inside fenced code blocks (e.g. shell comments) are skipped.
+    """
+    first_heading = ""
+    in_code_block = False
+    for line in body.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            in_code_block = not in_code_block
+            continue
+        if in_code_block:
+            continue
+        match = re.match(r"^ {0,3}(#{1,6})\s+(.+)$", line)
+        if not match:
+            continue
+        if match.group(1) == "#":
+            return match.group(2).strip()
+        if not first_heading:
+            first_heading = match.group(2).strip()
+    if first_heading:
+        return first_heading
+    return source_file.stem.replace("-", " ").replace("_", " ").title()
 
 
 def _build_imported_meta(
@@ -410,8 +435,6 @@ def _save_meta(path: Path, data: dict) -> None:
 
 def _slugify(text: str) -> str:
     """Convert a string to a URL-safe slug."""
-    import re
-
     text = text.lower().strip()
     text = re.sub(r"[^\w\s-]", "", text)
     text = re.sub(r"[\s_]+", "-", text)
@@ -419,12 +442,13 @@ def _slugify(text: str) -> str:
 
 
 def _visible_files(base_dir: Path) -> list[Path]:
-    """Find all files recursively in base_dir, skipping hidden directories such as .git."""
+    """Find all files recursively in base_dir, skipping hidden files and directories such as .git and .DS_Store."""
     results = []
     for root, dirs, files in os.walk(base_dir):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for f in files:
-            results.append(Path(root) / f)
+            if not f.startswith("."):
+                results.append(Path(root) / f)
     return results
 
 
@@ -859,8 +883,7 @@ class DocImport:
                 log.error(f"Error reading {source_file}: {e}")
                 return 1
 
-            # Get title from filename (remove .md extension and convert hyphens to spaces)
-            title = source_file.stem.replace("-", " ").title()
+            title = _import_title(source_file, body)
 
             # Determine documentId (use directory/filename path for reference category)
             if self.category == "reference":
@@ -1018,7 +1041,7 @@ class DocImport:
                 return 1
             log.warning(f"Overwriting existing target: {target_path}")
 
-        title = source_path.stem.replace("-", " ").title()
+        title = _import_title(source_path, body)
         meta_json = _build_imported_meta(
             source_path,
             target_path,

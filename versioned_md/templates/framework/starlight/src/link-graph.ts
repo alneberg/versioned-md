@@ -5,11 +5,26 @@
 // this page" (incoming). It reads the on-disk sources only — the summaries
 // themselves never count as links, so there is no feedback loop.
 //
-// Deliberately dependency-free (fs + regex): this runs when astro.config.mjs
-// is imported, before the Astro runtime is available.
+// Uses only fs, regex and github-slugger: this runs when astro.config.mjs is
+// imported, before the Astro runtime is available.
 
 import path from "node:path";
 import { readdirSync, readFileSync } from "node:fs";
+import { slug as githubSlug } from "github-slugger";
+
+/**
+ * Site URL of a document slug ("reference/ngi/ServerDetails" ->
+ * "/reference/ngi/serverdetails/"). Astro's glob loader builds page ids the
+ * same way: each path segment through github-slugger, which lowercases it.
+ */
+export function pageUrl(slug: string): string {
+  const id = slug
+    .split("/")
+    .map((segment) => githubSlug(segment))
+    .join("/")
+    .replace(/\/index$/, "");
+  return `/${id}/`;
+}
 
 /**
  * Top-level docs/ directories that hold publishable documents. A file
@@ -174,7 +189,7 @@ export function extractLinks(
     if (!normalized) continue;
     links.push({
       text,
-      href: `/${normalized.slug}/`,
+      href: pageUrl(normalized.slug),
       slug: normalized.slug,
       // Escaped targets (outside docs/) have no page: treat as broken.
       kind: normalized.escaped || !knownSlugs.has(normalized.slug) ? "broken" : "internal",
@@ -214,7 +229,7 @@ export function buildLinkGraph(docsDir: string): LinkGraph {
     for (const link of file.links) {
       if (!link.slug) continue; // external — no target page
       const list = incoming.get(link.slug) ?? [];
-      list.push({ text: file.title, href: `/${file.slug}/`, slug: file.slug, kind: link.kind });
+      list.push({ text: file.title, href: pageUrl(file.slug), slug: file.slug, kind: link.kind });
       incoming.set(link.slug, list);
     }
   }

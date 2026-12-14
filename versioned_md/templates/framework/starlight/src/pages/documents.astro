@@ -1,12 +1,13 @@
 ---
 // Overview page: one row per document, built from the .meta.json sidecars.
 // The docMeta collection (src/content.config.ts) exposes the sidecar data;
-// entry ids map directly to document URLs ("/<id>/").
+// entry ids are document paths, which pageUrl() turns into page URLs.
 //
-// Note the <StarlightPage> wrapper: it is Starlight 0.34's API for custom
+// Note the <StarlightPage> wrapper: it is Starlight's API for custom
 // pages and renders the standard site chrome (header, sidebar, footer).
 import { getCollection } from "astro:content";
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { pageUrl } from "../link-graph";
 
 const CATEGORY_ORDER: Record<string, number> = {
   strict: 0,
@@ -47,7 +48,7 @@ const pageFrontmatter = {
         entries.map((entry) => (
           <tr>
             <td>
-              <a href={`/${entry.id}/`}>{entry.data.title}</a>
+              <a href={pageUrl(entry.id)}>{entry.data.title}</a>
             </td>
             <td>{entry.data.lastUpdated || "—"}</td>
             <td>{entry.data.updatedBy || "—"}</td>

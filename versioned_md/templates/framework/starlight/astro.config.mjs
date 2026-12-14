@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { unified } from "@astrojs/markdown-remark";
 import { buildLinkGraph } from "./src/link-graph";
 import remarkNoFirstH1 from "./src/remark-no-first-h1";
 import remarkDocMetadata from "./src/remark-doc-metadata";
@@ -25,9 +26,9 @@ export default defineConfig({
       // Free to customise (labels, ordering, grouping).
       sidebar: [
         { label: "Documents overview", link: "/documents/" },
-        { label: "Strict", autogenerate: { directory: "docs/strict" } },
-        { label: "Drafts", autogenerate: { directory: "docs/drafts" } },
-        { label: "Reference", autogenerate: { directory: "docs/reference" } },
+        { label: "Strict", items: [{ autogenerate: { directory: "docs/strict" } }] },
+        { label: "Drafts", items: [{ autogenerate: { directory: "docs/drafts" } }] },
+        { label: "Reference", items: [{ autogenerate: { directory: "docs/reference" } }] },
       ],
       // Custom styles (the muted .doc-meta line, see src/remark-doc-metadata.ts).
       customCss: ["/src/styles/custom.css"],
@@ -40,8 +41,12 @@ export default defineConfig({
   // remark-link-summaries appends a "Links on this page" section at the end
   // of each document (fed by the link graph computed above).
   // Note: this must be Astro's top-level markdown config — Starlight's
-  // `markdown` option only supports `headingLinks`.
+  // `markdown` option only supports `headingLinks`. Remark plugins run on the
+  // unified processor from @astrojs/markdown-remark (Astro's default Markdown
+  // processor does not support them).
   markdown: {
-    remarkPlugins: [remarkNoFirstH1, remarkDocMetadata, [remarkLinkSummaries, linkGraph]],
+    processor: unified({
+      remarkPlugins: [remarkNoFirstH1, remarkDocMetadata, [remarkLinkSummaries, linkGraph]],
+    }),
   },
 });
