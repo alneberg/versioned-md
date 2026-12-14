@@ -1,5 +1,5 @@
 {
-  "name": "{{ repo_name }}",
+  "name": "{{ package_name }}",
   "type": "module",
   "private": true,
   "scripts": {

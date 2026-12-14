@@ -24,9 +24,15 @@ template:
 """
 
 
-def _normalize_name(name: str) -> str:
-    """Convert a repo name to a safe directory name."""
-    return name.strip().lower().replace(" ", "-").replace("_", "-")
+def _add_derived_names(ctx: dict) -> None:
+    """Add the names derived from ctx["name"].
+
+    repo_name is the folder and GitHub repository name: the name as given, with
+    spaces as dashes (as GitHub does). package_name is the site's npm package
+    name, which npm requires to be lowercase.
+    """
+    ctx["repo_name"] = ctx["name"].strip().replace(" ", "-")
+    ctx["package_name"] = ctx["repo_name"].lower().replace("_", "-")
 
 
 def _normalize_framework(framework: str | None) -> str:
@@ -145,7 +151,11 @@ def _git_init(outdir: Path) -> bool:
 
     try:
         repo = git.Repo.init(outdir)
-        repo.git.checkout(["-b", "main"])
+        if repo.head.is_valid():
+            log.error(f"{outdir} is already a git repository with commits. Use an empty repository.")
+            return False
+        # Works for a new repository and for an empty one cloned from GitHub
+        repo.git.symbolic_ref("HEAD", "refs/heads/main")
         repo.git.add(A=True)
         repo.index.commit("[versioned-md] initial documentation repository")
 
@@ -157,6 +167,11 @@ def _git_init(outdir: Path) -> bool:
         repo.git.checkout("main")
 
         log.info("Created branches: main, TEMPLATE")
+        log.info("Done. Push it to GitHub:")
+        log.info(f"  cd {outdir}")
+        if "origin" not in [remote.name for remote in repo.remotes]:
+            log.info(f"  git remote add origin git@github.com:USERNAME/{outdir.name}.git")
+        log.info("  git push -u origin main TEMPLATE")
         return True
 
     except git.GitCommandError as e:
@@ -218,13 +233,15 @@ class CreateApplication:
             return 1
         context["framework"] = framework
 
+        # An existing directory is fine if it is empty, or only holds an empty
+        # git repository (e.g. a new repository cloned from GitHub)
         outdir = Path(self.outdir) / context["repo_name"]
-        if not outdir.exists() or self.force:
-            outdir.mkdir(parents=True, exist_ok=True)
-        else:
-            log.error(f"Output directory already exists: {outdir}")
+        existing = [p for p in outdir.iterdir() if p.name != ".git"] if outdir.exists() else []
+        if existing and not self.force:
+            log.error(f"Output directory already exists and is not empty: {outdir}")
             log.info("Use --force to overwrite.")
             return 1
+        outdir.mkdir(parents=True, exist_ok=True)
 
         # Render template
         template_dir = Path(versioned_md.__file__).parent / "templates"
@@ -239,11 +256,6 @@ class CreateApplication:
             log.info(f"Initialising git repository in {outdir}")
             if not _git_init(outdir):
                 return 1
-
-            log.info("Done. Add a remote and push:")
-            log.info(f"  cd {outdir}")
-            log.info(f"  git remote add origin git@github.com:USERNAME/{context['repo_name']}.git")
-            log.info("  git push --all origin")
         else:
             log.info(f"Repo created at {outdir} (no git)")
 
@@ -258,10 +270,7 @@ class CreateApplication:
             if not name:
                 log.error("No repository name provided")
                 sys.exit(1)
-            ctx["repo_name"] = _normalize_name(name)
-            ctx["short_name"] = _normalize_name(name)
-            ctx["name_noslash"] = ctx["repo_name"]
-            ctx["is_nfcore"] = ctx["org"] == "nf-core"
+            _add_derived_names(ctx)
             if not ctx["description"]:
                 ctx["description"] = f"Documentation for {name}"
             ctx["framework"] = _normalize_framework(ctx.get("framework", ""))
@@ -280,9 +289,7 @@ class CreateApplication:
             "description": ctx["description"] or template_config.get("description", ""),
             "org": ctx["org"] or template_config.get("org", ""),
             "author": ctx["author"] or template_config.get("author", ""),
-            "framework": _normalize_framework(
-                ctx.get("framework") or template_config.get("framework", "")
-            ),
+            "framework": _normalize_framework(ctx.get("framework") or template_config.get("framework", "")),
         }
 
         if not result["name"]:
@@ -291,10 +298,7 @@ class CreateApplication:
         if not result["description"]:
             result["description"] = f"Documentation for {result['name']}"
 
-        result["repo_name"] = _normalize_name(result["name"])
-        result["short_name"] = _normalize_name(result["name"])
-        result["name_noslash"] = result["repo_name"]
-        result["is_nfcore"] = result["org"] == "nf-core"
+        _add_derived_names(result)
 
         return result
 

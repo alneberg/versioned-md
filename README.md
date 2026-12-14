@@ -116,8 +116,10 @@ versioned-md doc promote --path docs/drafts/hello-world.md --category strict
 
 # Push to GitHub
 git remote add origin git@github.com:your-org/my-docs.git
-git push -u origin main
+git push -u origin main TEMPLATE
 ```
+
+You can also create the repository on GitHub first, clone it (empty), and run `versioned-md create --name <repo>` in the parent directory: `create` fills an existing directory as long as it is empty or only holds an empty git repository, and keeps the remote.
 
 The `TEMPLATE` branch is synced automatically with `versioned-md sync` when CI workflows need updating.
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import git
 
 import versioned_md
-from versioned_md.create import _normalize_framework, _normalize_name, render_template
+from versioned_md.create import _add_derived_names, _normalize_framework, render_template
 
 log = logging.getLogger(__name__)
 
@@ -85,11 +85,7 @@ class SyncApplication:
             "framework": _normalize_framework(template_config.get("framework", "")),
         }
 
-        ctx_name = context["name"]
-        context["repo_name"] = _normalize_name(ctx_name)
-        context["short_name"] = _normalize_name(ctx_name)
-        context["name_noslash"] = context["repo_name"]
-        context["is_nfcore"] = context["org"] == "nf-core"
+        _add_derived_names(context)
 
         return context
 

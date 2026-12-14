@@ -314,3 +314,64 @@ def test_sync_without_push_or_pr_only_commits_locally(docs_repo):
     assert result.returncode == 0, result.stderr
     assert docs_repo.git("rev-parse", "TEMPLATE") != before
     assert docs_repo.git("ls-remote", "--heads", "origin", "TEMPLATE") == ""
+
+
+def test_create_into_empty_clone_keeps_the_repository_name(tmp_path):
+    clone = tmp_path / "NGI_docs"
+    assert run(["git", "init", str(clone)], tmp_path).returncode == 0
+    assert run(["git", "remote", "add", "origin", "git@github.com:acme/NGI_docs.git"], clone).returncode == 0
+
+    result = run(
+        [
+            sys.executable,
+            "-m",
+            "versioned_md",
+            "create",
+            "--name",
+            "NGI_docs",
+            "--description",
+            "d",
+            "--author",
+            "Acme",
+            "--org",
+            "acme",
+            "--framework",
+            "starlight",
+            "--outdir",
+            str(tmp_path),
+        ],
+        tmp_path,
+        git_env("alice"),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert run(["git", "branch", "--format=%(refname:short)"], clone).stdout.split() == ["TEMPLATE", "main"]
+    assert 'site: "https://acme.github.io/NGI_docs/"' in (clone / "astro.config.mjs").read_text()
+    assert json.loads((clone / "package.json").read_text())["name"] == "ngi-docs"
+
+
+def test_create_refuses_a_non_empty_directory(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "notes.txt").write_text("keep me\n")
+
+    result = run(
+        [
+            sys.executable,
+            "-m",
+            "versioned_md",
+            "create",
+            "--name",
+            "docs",
+            "--description",
+            "d",
+            "--author",
+            "Acme",
+            "--outdir",
+            str(tmp_path),
+        ],
+        tmp_path,
+        git_env("alice"),
+    )
+
+    assert result.returncode != 0
+    assert not (tmp_path / "docs" / "README.md").exists()
