@@ -6,3 +6,4 @@ template:
   description: "{{ description }}"
   org: "{{ org }}"
   author: "{{ author }}"
+  framework: "{{ framework }}"

@@ -18,6 +18,14 @@ from versioned_md.create import _add_derived_names, _normalize_framework, render
 log = logging.getLogger(__name__)
 
 
+def _github_owner_and_repo(remote_url: str) -> tuple[str, str] | None:
+    """(owner, repo) from a GitHub remote URL (SSH or HTTPS), or None."""
+    match = re.search(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$", remote_url)
+    if not match:
+        return None
+    return match.group(1), match.group(2)
+
+
 class SyncApplication:
     """Handle syncing a repo's TEMPLATE branch with the latest versioned-md template."""
 
@@ -37,18 +45,20 @@ class SyncApplication:
         """Execute the sync process."""
         self._validate_repo()
         context = self._load_config()
+        repo = git.Repo(self.repo_dir)
+        start_branch = repo.active_branch.name
         self._checkout_template_branch()
         self._clear_template_branch()
         self._render_template(context)
 
-        repo = git.Repo(self.repo_dir)
-        changed = self._has_changes(repo)
-
-        if not changed and not self.force_pr:
+        if not self._has_changes(repo) and not self.force_pr:
             log.info("No changes detected in template -- nothing to sync.")
+            repo.git.checkout(start_branch)
             return
 
         self._commit_template_changes(repo)
+        # Leave the user on the branch they started from
+        repo.git.checkout(start_branch)
         if self.push:
             self._push_template_branch()
         if self.create_pr:
@@ -185,14 +195,14 @@ class SyncApplication:
         repo = git.Repo(self.repo_dir)
         try:
             remote_url = repo.remotes.origin.url
-            match = re.search(r"[:/]([^/]+)/([^/.]+)(\.git)?$", remote_url)
-            if not match:
-                log.warning(f"Could not parse owner/repo from remote URL: {remote_url}")
-                return
-            owner, repo_name = match.groups()
-        except Exception as e:
+        except (AttributeError, IndexError) as e:
             log.warning(f"Could not determine owner/repo: {e}")
             return
+        owner_and_repo = _github_owner_and_repo(remote_url)
+        if not owner_and_repo:
+            log.warning(f"Could not parse owner/repo from remote URL: {remote_url}")
+            return
+        owner, repo_name = owner_and_repo
 
         api_url = f"https://api.github.com/repos/{owner}/{repo_name}/pulls"
         pr_data = {

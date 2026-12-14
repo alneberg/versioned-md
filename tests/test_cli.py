@@ -3,7 +3,10 @@
 import json
 import sys
 
+import pytest
+
 from tests.conftest import git_env, make_source_repo, run
+from versioned_md.sync import _github_owner_and_repo
 
 
 def test_new_repository_passes_meta_validate_for_docs(docs_repo):
@@ -322,6 +325,53 @@ def test_sync_without_push_or_pr_only_commits_locally(docs_repo):
     assert result.returncode == 0, result.stderr
     assert docs_repo.git("rev-parse", "TEMPLATE") != before
     assert docs_repo.git("ls-remote", "--heads", "origin", "TEMPLATE") == ""
+    assert docs_repo.git("branch", "--show-current") == "main"
+
+
+def test_sync_keeps_the_framework_in_the_config(tmp_path):
+    result = run(
+        [
+            sys.executable,
+            "-m",
+            "versioned_md",
+            "create",
+            "--name",
+            "docs",
+            "--description",
+            "d",
+            "--author",
+            "Acme",
+            "--framework",
+            "starlight",
+            "--outdir",
+            str(tmp_path),
+        ],
+        tmp_path,
+        git_env("alice"),
+    )
+    assert result.returncode == 0, result.stderr
+    repo = tmp_path / "docs"
+    assert 'framework: "starlight"' in (repo / ".versioned-md.yml").read_text()
+
+    result = run(
+        [sys.executable, "-m", "versioned_md", "sync", "--force-pr", "--no-push", "--no-pr"], repo, git_env("alice")
+    )
+
+    assert result.returncode == 0, result.stderr
+    config = run(["git", "show", "TEMPLATE:.versioned-md.yml"], repo).stdout
+    assert 'framework: "starlight"' in config
+
+
+@pytest.mark.parametrize(
+    "remote_url",
+    [
+        "git@github.com:alneberg/NGI_s_internal_docs_demo2.git",
+        "https://github.com/alneberg/NGI_s_internal_docs_demo2.git",
+        "https://github.com/alneberg/NGI_s_internal_docs_demo2",
+    ],
+)
+def test_sync_reads_owner_and_repository_from_the_remote(remote_url):
+    assert _github_owner_and_repo(remote_url) == ("alneberg", "NGI_s_internal_docs_demo2")
 
 
 def test_create_into_empty_clone_keeps_the_repository_name(tmp_path):
