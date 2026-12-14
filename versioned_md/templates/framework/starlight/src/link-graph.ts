@@ -30,8 +30,8 @@ export function pageUrl(slug: string): string {
  * Top-level docs/ directories that hold publishable documents. A file
  * directly under docs/ (no category directory) — e.g. docs/README.md — is a
  * GitHub-facing or stray file: not a versioned document, not a site page.
- * These are the directory names, and must stay in sync with the sidebar
- * autogenerate groups in astro.config.mjs.
+ * These are the directory names; astro.config.mjs builds the sidebar groups
+ * from them.
  */
 export const CATEGORY_DIRS: readonly string[] = ["strict", "drafts", "reference"];
 

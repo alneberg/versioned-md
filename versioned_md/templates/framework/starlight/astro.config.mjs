@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import { unified } from "@astrojs/markdown-remark";
-import { buildLinkGraph } from "./src/link-graph";
+import { buildLinkGraph, CATEGORY_DIRS } from "./src/link-graph";
 import remarkNoFirstH1 from "./src/remark-no-first-h1";
 import remarkDocMetadata from "./src/remark-doc-metadata";
 import remarkLinkSummaries from "./src/remark-link-summaries";
@@ -11,6 +11,21 @@ import remarkLinkSummaries from "./src/remark-link-summaries";
 // config-load time. Powers the per-document link summary sections appended
 // by the remark-link-summaries plugin (see src/link-graph.ts).
 const linkGraph = buildLinkGraph(fileURLToPath(new URL("./docs", import.meta.url)));
+
+// Sidebar entries for the categories (strict/drafts/reference) that have
+// documents. With a single category its documents are listed directly,
+// without a group heading. Restart the dev server after adding the first
+// document of a new category.
+const usedCategories = CATEGORY_DIRS.filter((dir) =>
+  [...linkGraph.slugs].some((slug) => slug.startsWith(`${dir}/`)),
+);
+const categorySidebar =
+  usedCategories.length === 1
+    ? [{ autogenerate: { directory: `docs/${usedCategories[0]}` } }]
+    : usedCategories.map((dir) => ({
+        label: dir.charAt(0).toUpperCase() + dir.slice(1),
+        items: [{ autogenerate: { directory: `docs/${dir}` } }],
+      }));
 
 // https://starlight.astro.build/configuration
 export default defineConfig({
@@ -21,15 +36,11 @@ export default defineConfig({
     starlight({
       title: {{ name | tojson }},
       description: {{ description | tojson }},
-      // Sidebar groups are auto-generated from the versioned-md categories.
-      // The "Documents overview" page is a manual entry (see src/pages/documents.astro).
+      // Sidebar groups are auto-generated from the versioned-md categories
+      // (see categorySidebar above). The "Documents overview" page is a manual
+      // entry (see src/pages/documents.astro).
       // Free to customise (labels, ordering, grouping).
-      sidebar: [
-        { label: "Documents overview", link: "/documents/" },
-        { label: "Strict", items: [{ autogenerate: { directory: "docs/strict" } }] },
-        { label: "Drafts", items: [{ autogenerate: { directory: "docs/drafts" } }] },
-        { label: "Reference", items: [{ autogenerate: { directory: "docs/reference" } }] },
-      ],
+      sidebar: [{ label: "Documents overview", link: "/documents/" }, ...categorySidebar],
       // Custom styles (the muted .doc-meta line, see src/remark-doc-metadata.ts).
       customCss: ["/src/styles/custom.css"],
     }),
