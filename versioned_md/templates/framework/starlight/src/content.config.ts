@@ -16,8 +16,7 @@ import { inCategoryDir } from "./link-graph";
 //
 // If you add frontmatter to your documents, you can replace this loader with
 // the bare glob loader from "astro/loaders" and switch the schema to
-// docsSchema() from "@astrojs/starlight/schema" (or starlightSchema() in
-// newer Starlight versions).
+// docsSchema() from "@astrojs/starlight/schema".
 
 const DOCS_DIR = "docs";
 
