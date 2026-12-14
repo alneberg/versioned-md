@@ -27,6 +27,27 @@ export function pageUrl(slug: string): string {
 }
 
 /**
+ * Document slug (path relative to docs/, no .md) from the vfile path.
+ * In this pipeline the path is project-root-relative ("docs/strict/1001.md"),
+ * but absolute paths and file:// URLs are handled too. Used by the remark
+ * plugins; mirrors the path handling in remark-no-first-h1.ts.
+ */
+export function slugFromFilePath(filePath: string | URL | undefined): string | undefined {
+  if (!filePath) return undefined;
+  const raw = typeof filePath === "string" ? filePath : filePath.href;
+  const normalized = (raw.startsWith("file://") ? raw.slice("file://".length) : raw).replace(/\\/g, "/");
+  let slug: string | undefined;
+  if (normalized.startsWith("docs/")) {
+    slug = normalized.slice("docs/".length);
+  } else {
+    const idx = normalized.lastIndexOf("/docs/");
+    if (idx !== -1) slug = normalized.slice(idx + "/docs/".length);
+  }
+  if (!slug || !slug.endsWith(".md")) return undefined;
+  return slug.slice(0, -".md".length) || undefined;
+}
+
+/**
  * Top-level docs/ directories that hold publishable documents. A file
  * directly under docs/ (no category directory) — e.g. docs/README.md — is a
  * GitHub-facing or stray file: not a versioned document, not a site page.

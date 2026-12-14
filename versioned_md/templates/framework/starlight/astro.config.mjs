@@ -6,6 +6,7 @@ import { unified } from "@astrojs/markdown-remark";
 import { buildLinkGraph, CATEGORY_DIRS } from "./src/link-graph";
 import remarkNoFirstH1 from "./src/remark-no-first-h1";
 import remarkDocMetadata from "./src/remark-doc-metadata";
+import remarkDocLinks from "./src/remark-doc-links";
 import remarkLinkSummaries from "./src/remark-link-summaries";
 
 // Link graph over all documents (outgoing + incoming), built once at
@@ -57,6 +58,7 @@ export default defineConfig({
   // Starlight renders in the page header; drop the duplicate from the body.
   // remark-doc-metadata renders the .meta.json sidecar as a muted line
   // under the header (Document ID, last update, reviewer).
+  // remark-doc-links points links between documents at their page URLs.
   // remark-link-summaries appends a "Links on this page" section at the end
   // of each document (fed by the link graph computed above).
   // Note: this must be Astro's top-level markdown config — Starlight's
@@ -65,7 +67,12 @@ export default defineConfig({
   // processor does not support them).
   markdown: {
     processor: unified({
-      remarkPlugins: [remarkNoFirstH1, remarkDocMetadata, [remarkLinkSummaries, linkGraph]],
+      remarkPlugins: [
+        remarkNoFirstH1,
+        remarkDocMetadata,
+        [remarkDocLinks, linkGraph],
+        [remarkLinkSummaries, linkGraph],
+      ],
     }),
   },
 });

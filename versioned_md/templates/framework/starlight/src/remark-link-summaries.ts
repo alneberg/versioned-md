@@ -15,7 +15,7 @@
 // The link graph is built once at config-load time (see link-graph.ts) and
 // passed in — the plugin itself does no I/O.
 
-import type { LinkGraph } from "./link-graph";
+import { slugFromFilePath, type LinkGraph } from "./link-graph";
 
 type Node = {
   type: string;
@@ -92,25 +92,4 @@ export default function remarkLinkSummaries(graph: LinkGraph) {
       );
     }
   };
-}
-
-/**
- * Document slug (path relative to docs/, no .md) from the vfile path.
- * In this pipeline the path is project-root-relative ("docs/strict/1001.md"),
- * but absolute paths and file:// URLs are handled too. Mirrors the path
- * handling in remark-no-first-h1.ts.
- */
-function slugFromFilePath(filePath: string | URL | undefined): string | undefined {
-  if (!filePath) return undefined;
-  const raw = typeof filePath === "string" ? filePath : filePath.href;
-  const normalized = (raw.startsWith("file://") ? raw.slice("file://".length) : raw).replace(/\\/g, "/");
-  let slug: string | undefined;
-  if (normalized.startsWith("docs/")) {
-    slug = normalized.slice("docs/".length);
-  } else {
-    const idx = normalized.lastIndexOf("/docs/");
-    if (idx !== -1) slug = normalized.slice(idx + "/docs/".length);
-  }
-  if (!slug || !slug.endsWith(".md")) return undefined;
-  return slug.slice(0, -".md".length) || undefined;
 }
