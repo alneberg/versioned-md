@@ -7,6 +7,11 @@ on:
       - 'docs/**/*.md'
       - 'docs/**/*.meta.json'
 
+# Declared explicitly: new repositories may give workflows a read-only token
+permissions:
+  contents: read
+  pull-requests: read   # PR author and approved reviewers
+
 jobs:
   check-header:
     name: Validate metadata

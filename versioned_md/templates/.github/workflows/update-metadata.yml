@@ -5,6 +5,11 @@ on:
     branches:
       - main
 
+# Declared explicitly: new repositories may give workflows a read-only token
+permissions:
+  contents: write       # push the commit with the updated .meta.json files
+  pull-requests: read   # merge method, PR author and approved reviewers
+
 jobs:
   update-metadata:
     name: Update metadata
@@ -29,7 +34,10 @@ jobs:
           COMMIT_MSG="${{ github.event.head_commit.message }}"
           if echo "$COMMIT_MSG" | grep -qE '(Merge pull request #[0-9]+|merge branch)'; then
             PR_NUM=$(echo "$COMMIT_MSG" | grep -oP '#\K\d+')
-            MERGE_SHA=$(gh api repos/$GITHUB_REPOSITORY/pulls/$PR_NUM --jq '.merge_commit_sha // empty' 2>/dev/null)
+            if ! MERGE_SHA=$(gh api repos/$GITHUB_REPOSITORY/pulls/$PR_NUM --jq '.merge_commit_sha // empty'); then
+              echo "ERROR: could not read PR #$PR_NUM from the GitHub API (see the error above)"
+              exit 1
+            fi
             if [ -z "$MERGE_SHA" ]; then
               echo "ERROR: PR #$PR_NUM was merged via squash or rebase merge — only 'Create a merge commit' is allowed"
               exit 1
