@@ -7,6 +7,8 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+from versioned_md.people import _find_match, _load_people
+
 log = logging.getLogger(__name__)
 
 VALID_CATEGORIES = ("strict", "draft", "reference")
@@ -124,6 +126,17 @@ def _git_user_name() -> str:
     return result.stdout.strip()
 
 
+def _handle_for(people: list[dict], name: str, email: str = "") -> str:
+    """The people.json handle of a person, or *name* if they are not listed.
+
+    Matches handle, name, email and aliases, ignoring case.
+    """
+    person = _find_match(people, name, None, email)
+    if person and person.get("handle"):
+        return person["handle"]
+    return name
+
+
 def _import_source(source_file: Path) -> str:
     """Where a document is imported from: 'url#commit' of its git repository, or else its path."""
     import subprocess
@@ -140,12 +153,12 @@ def _import_source(source_file: Path) -> str:
     return str(source_file.resolve())
 
 
-def _get_git_history(file_path: Path, max_commits: int = 10) -> list[dict]:
+def _get_git_history(file_path: Path, people: list[dict], max_commits: int = 10) -> list[dict]:
     """Extract git commit history from a file, even if it's in a different git repo.
 
     Returns a list of version_history entries with:
     - version: commit sequence number
-    - updated_by: author name
+    - updated_by: the author's people.json handle, or their git name if not listed
     - last_updated: commit date (YYYY-MM-DD)
     - commit_hash: full commit hash
     - source_repo: URL of the source repository and commit hash in format "url#hash"
@@ -175,7 +188,7 @@ def _get_git_history(file_path: Path, max_commits: int = 10) -> list[dict]:
         "log",
         "--follow",
         f"--max-count={max_commits}",
-        "--pretty=format:%H|||%an|||%ad|||%s",
+        "--pretty=format:%H|||%an|||%ae|||%ad|||%s",
         "--date=short",
         "--",
         rel_path,
@@ -193,11 +206,11 @@ def _get_git_history(file_path: Path, max_commits: int = 10) -> list[dict]:
             if not line:
                 continue
 
-            parts = line.split("|||", 3)
-            if len(parts) < 3:
+            parts = line.split("|||", 4)
+            if len(parts) < 5:
                 continue
 
-            commit_hash, author, date, commit_msg = parts[:4] if len(parts) >= 4 else (parts[0], parts[1], parts[2], "")
+            commit_hash, author, email, date, commit_msg = parts
             commit_hash = commit_hash.strip()
 
             # Create sourceRepo field with URL#hash format
@@ -206,7 +219,7 @@ def _get_git_history(file_path: Path, max_commits: int = 10) -> list[dict]:
             history.append(
                 {
                     "version": str(i + 1),
-                    "updated_by": author.strip(),
+                    "updated_by": _handle_for(people, author.strip(), email.strip()),
                     "last_updated": date.strip(),
                     "commit_hash": commit_hash,
                     "source_repo": source_repo,
@@ -297,18 +310,20 @@ def _build_imported_meta(
     category: str,
     document_id: str,
     *,
+    people: list[dict],
     skip_history: bool,
     skip_existing: bool,
 ) -> dict:
     """Build the .meta.json for an imported document.
 
     The history comes from the source's .meta.json if it has one, otherwise from
-    the git log of the source file. Every entry keeps its original author and date.
+    the git log of the source file. Every entry keeps its original author and date;
+    authors listed in people.json are written as their handle.
     The top-level version, lastUpdated and updatedBy describe the latest imported
     entry; merging the import does not add a version (see update-metadata.py).
     The 'imported' field records where the document came from, when and by whom.
     """
-    importer = _git_user_name()
+    importer = _handle_for(people, _git_user_name())
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     meta_json = {
         "title": title,
@@ -338,9 +353,11 @@ def _build_imported_meta(
 
     if source_meta.get("version_history"):
         history = _merge_version_history(target_file, source_meta["version_history"], skip_existing=skip_existing)
+        for entry in history:
+            entry["updated_by"] = _handle_for(people, entry.get("updated_by", ""))
         log.info(f"  version_history: {len(history)} entries imported from .meta.json")
     else:
-        history = _get_git_history(source_file)
+        history = _get_git_history(source_file, people)
         if history:
             log.info(f"  version_history: {len(history)} entries imported from git history")
         else:
@@ -872,6 +889,7 @@ class DocImport:
             return 1
 
         # Process each markdown file
+        people = _load_people(repo_dir / "people.json")["people"]
         for source_file in md_files:
             # Calculate relative path from source directory
             rel_path = source_file.relative_to(source_dir)
@@ -930,6 +948,7 @@ class DocImport:
                 title,
                 self.category,
                 document_id,
+                people=people,
                 skip_history=self.skip_history,
                 skip_existing=self.skip_existing,
             )
@@ -1073,6 +1092,7 @@ class DocImport:
             title,
             self.category,
             document_id,
+            people=_load_people(repo_dir / "people.json")["people"],
             skip_history=self.skip_history,
             skip_existing=self.skip_existing,
         )

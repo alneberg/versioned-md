@@ -163,8 +163,8 @@ def test_doc_import_keeps_each_commit_author(docs_repo, tmp_path):
 
     history = docs_repo.read_meta("docs/reference/guide.md")["version_history"]
     assert [(entry["version"], entry["updated_by"]) for entry in history] == [
-        ("1", "Alice Andersson"),
-        ("2", "Bob Berg"),
+        ("1", "alice"),
+        ("2", "bob"),
     ]
     assert {entry["action"] for entry in history} == {"imported"}
 
@@ -176,7 +176,7 @@ def test_doc_import_top_level_fields_describe_latest_version(docs_repo, tmp_path
 
     meta = docs_repo.read_meta("docs/reference/guide.md")
     assert meta["version"] == "2"
-    assert meta["updatedBy"] == "Bob Berg"
+    assert meta["updatedBy"] == "bob"
     assert "originalAuthor" not in meta
 
 
@@ -187,7 +187,7 @@ def test_doc_import_records_who_imported_from_where(docs_repo, tmp_path):
     docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference")
 
     imported = docs_repo.read_meta("docs/reference/guide.md")["imported"]
-    assert imported["by"] == "Carol Carlsson"
+    assert imported["by"] == "carol"
     assert imported["source"] == str(source.resolve())  # the source repo has no remote
     result = docs_repo.cli("meta", "validate", "--path", "docs/reference/guide.md")
     assert result.returncode == 0, result.stdout
@@ -242,7 +242,7 @@ def test_doc_import_directory(docs_repo, tmp_path):
     assert not (docs_repo.path / "docs/reference/ext/.git").exists()
     assert not (docs_repo.path / "docs/reference/ext/.DS_Store").exists()
     meta = docs_repo.read_meta("docs/reference/ext/guide.md")
-    assert [entry["updated_by"] for entry in meta["version_history"]] == ["Alice Andersson", "Bob Berg"]
+    assert [entry["updated_by"] for entry in meta["version_history"]] == ["alice", "bob"]
     result = docs_repo.cli("meta", "validate", "--path", "docs/reference/ext/guide.md")
     assert result.returncode == 0, result.stdout
 
@@ -394,3 +394,22 @@ def test_doc_import_single_file_copies_its_images(docs_repo, tmp_path):
     assert (docs_repo.path / "docs/reference/ngi/images/printer/step1.png").exists()
     assert (docs_repo.path / "docs/reference/ngi/images/step2.png").exists()
     assert "Image not found, not copied" in result.stderr
+
+
+def test_doc_import_matches_authors_by_alias_and_keeps_unknown_names(docs_repo, tmp_path):
+    people = json.loads((docs_repo.path / "people.json").read_text())
+    people["people"][0]["aliases"] = ["a.andersson"]  # alice, under another git name
+    (docs_repo.path / "people.json").write_text(json.dumps(people))
+    source = tmp_path / "source"
+    source.mkdir()
+    run(["git", "init", "-b", "main"], source)
+    (source / "notes.md").write_text("# Notes\n", encoding="utf-8")
+    run(["git", "add", "notes.md"], source)
+    run(["git", "commit", "-m", "Write notes"], source, git_env("a.andersson"))
+    (source / "notes.md").write_text("# Notes\n\nMore.\n", encoding="utf-8")
+    run(["git", "commit", "-am", "More notes"], source, git_env("dave"))
+
+    docs_repo.cli("doc", "import", "-s", str(source / "notes.md"), "-c", "reference")
+
+    meta = docs_repo.read_meta("docs/reference/notes.md")
+    assert [entry["updated_by"] for entry in meta["version_history"]] == ["alice", "dave"]

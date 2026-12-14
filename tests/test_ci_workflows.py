@@ -265,10 +265,10 @@ def test_merge_of_imported_document_keeps_last_original_author(docs_repo, tmp_pa
 
     meta = docs_repo.read_meta(md_path)
     assert meta["version"] == "2"
-    assert meta["updatedBy"] == "Bob Berg"
+    assert meta["updatedBy"] == "bob"
     assert [(entry["version"], entry["updated_by"]) for entry in meta["version_history"]] == [
-        ("1", "Alice Andersson"),
-        ("2", "Bob Berg"),
+        ("1", "alice"),
+        ("2", "bob"),
     ]
     assert meta["prNumber"] == "1"
     assert meta["commitHash"]
@@ -288,7 +288,7 @@ def test_edit_after_import_continues_its_history(docs_repo, tmp_path, gnu_grep):
     meta = docs_repo.read_meta(md_path)
     assert meta["version"] == "3"
     assert meta["updatedBy"] == "alice"
-    assert [entry["updated_by"] for entry in meta["version_history"]] == ["Alice Andersson", "Bob Berg", "alice"]
+    assert [entry["updated_by"] for entry in meta["version_history"]] == ["alice", "bob", "alice"]
 
 
 def test_merge_of_import_without_history_becomes_version_1(docs_repo, tmp_path, gnu_grep):
