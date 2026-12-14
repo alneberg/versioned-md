@@ -109,7 +109,9 @@ check-header FAILED
   - Approved reviewer 'external-reviewer' is not listed in people.json.
 ```
 
-Run `versioned-md people import --dry-run` to see if they'll be discovered. If not, add them manually first.
+Run `versioned-md people import --dry-run` to see if they'll be discovered. If not, add them manually first. The check runs again when a review is submitted, so this shows up as soon as they approve.
+
+If the PR was merged anyway, the merge-time workflow still records them as reviewer and adds a warning to the run. Add them to `people.json` afterwards.
 
 **CI check fails: "Protected field changed"**
 

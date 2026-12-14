@@ -6,6 +6,10 @@ on:
     paths:
       - 'docs/**/*.md'
       - 'docs/**/*.meta.json'
+  # Re-check when a review is added or dismissed, so an approval from someone
+  # missing in people.json shows up on the PR before it is merged
+  pull_request_review:
+    types: [submitted, dismissed]
 
 # Declared explicitly: new repositories may give workflows a read-only token
 permissions:

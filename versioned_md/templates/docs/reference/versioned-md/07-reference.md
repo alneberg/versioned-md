@@ -172,7 +172,7 @@ Quick diagnostic reference for the most common errors you will encounter.
 | Error Message | Cause | Fix |
 |---|---|---|
 | `"PR author 'x' is not listed in people.json"` | The person opening the PR is not in `people.json` | Run `versioned-md people import` or `people add --name ... --handle ...` and push to the PR branch |
-| `"Approved reviewer 'x' is not listed in people.json"` | Someone who approved the review is not in people.json | Add the missing reviewer first, then re-trigger CI (push a new commit) |
+| `"Approved reviewer 'x' is not listed in people.json"` | Someone who approved the review is not in people.json | Add the missing reviewer first, then re-trigger CI (push a new commit). If the PR was already merged, CI recorded them with a warning: add them to `people.json` afterwards |
 | `"Protected field 'category' changed..."` | Someone edited a protected field in `.meta.json` directly | Revert the `.meta.json` change and let CI handle it on merge |
 | `"Category mismatch: ... but is in 'drafts/' (expected 'draft' or 'retired)'"` | File is in `docs/drafts/` but `.meta.json` says `category: "strict"` | Either move the file to `docs/strict/` or fix the `.meta.json` category field |
 | `"strict filename must match documentId exactly..."` | A strict file is named `1001-something.md` instead of `1001.md` | Rename the file to just the documentId (e.g., `1001.md`) |

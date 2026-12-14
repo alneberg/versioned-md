@@ -238,7 +238,7 @@ The `people.json` file is a registry of everyone who is allowed to author or rev
 - The PR author is listed in `people.json` (to ensure only known individuals contribute)
 - Every reviewer who approved the PR is listed in `people.json` (to gate approvals)
 
-When CI detects an unknown author or reviewer, it blocks the PR. Adding people to the registry is therefore a prerequisite to any document workflow.
+When CI detects an unknown author or reviewer, it fails the PR's check. The check also runs again when a review is submitted, so an approval from someone missing in `people.json` shows up before merging. To make a failed check block the merge, mark "Validate metadata" as a required status check in the branch protection rules. If a PR is merged anyway, `update-metadata.yml` records the reviewer and adds a warning to the run; adding them to `people.json` afterwards is enough. Adding people to the registry is therefore a prerequisite to any document workflow.
 
 ```bash
 # Non-interactive: supply all fields via flags
