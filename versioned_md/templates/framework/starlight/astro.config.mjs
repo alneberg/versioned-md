@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
@@ -27,6 +28,12 @@ const categorySidebar =
         items: [{ autogenerate: { directory: `docs/${dir}` } }],
       }));
 
+// Favicon: public/favicon.svg is a neutral default. Replace it with your own,
+// or add a favicon.ico or favicon.png, which then takes precedence.
+const favicon = ["favicon.ico", "favicon.png", "favicon.svg"].find((file) =>
+  existsSync(new URL(`./public/${file}`, import.meta.url)),
+);
+
 // https://starlight.astro.build/configuration
 export default defineConfig({
   // Set to your deployment URL (used for canonical links, sitemap and RSS).
@@ -36,6 +43,7 @@ export default defineConfig({
     starlight({
       title: {{ name | tojson }},
       description: {{ description | tojson }},
+      favicon: favicon && `/${favicon}`,
       // Sidebar groups are auto-generated from the versioned-md categories
       // (see categorySidebar above). The "Documents overview" page is a manual
       // entry (see src/pages/documents.astro).
