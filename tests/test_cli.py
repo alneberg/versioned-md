@@ -107,6 +107,33 @@ def test_doc_retire_is_valid(docs_repo):
     assert not (docs_repo.path / "docs/drafts/hello-world.meta.json").exists()
 
 
+def test_doc_create_records_who_ran_it(docs_repo):
+    docs_repo.git("config", "user.name", "Carol Carlsson")
+
+    docs_repo.cli("doc", "create", "--title", "Hello World", "--category", "draft", "--description", "x")
+
+    assert docs_repo.read_meta("docs/drafts/hello-world.md")["updatedBy"] == "Carol Carlsson"
+
+
+def test_doc_promote_records_who_ran_it(docs_repo):
+    docs_repo.cli("doc", "create", "--title", "Hello World", "--category", "draft", "--description", "x")
+    document_id = docs_repo.read_meta("docs/drafts/hello-world.md")["documentId"]
+    docs_repo.git("config", "user.name", "Carol Carlsson")
+
+    docs_repo.cli("doc", "promote", "--path", "docs/drafts/hello-world.md", "--category", "strict")
+
+    assert docs_repo.read_meta(f"docs/strict/{document_id}.md")["updatedBy"] == "Carol Carlsson"
+
+
+def test_doc_retire_records_who_ran_it(docs_repo):
+    docs_repo.cli("doc", "create", "--title", "Hello World", "--category", "draft", "--description", "x")
+    docs_repo.git("config", "user.name", "Carol Carlsson")
+
+    docs_repo.cli("doc", "retire", "--path", "docs/drafts/hello-world.md", "--reason", "Obsolete")
+
+    assert docs_repo.read_meta("docs/retired/retired-hello-world.md")["statusChangedBy"] == "Carol Carlsson"
+
+
 def test_doc_promote_refuses_existing_target_without_touching_it(docs_repo):
     docs_repo.cli("doc", "create", "--title", "Hello World", "--category", "draft", "--description", "x")
     document_id = docs_repo.read_meta("docs/drafts/hello-world.md")["documentId"]

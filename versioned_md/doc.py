@@ -24,19 +24,6 @@ DOC_BODY_TEMPLATE = """# {title}
 """
 
 
-def _git_info() -> tuple[str, str]:
-    """Return (author, date) from git."""
-    import subprocess
-
-    author = subprocess.run(
-        ["git", "log", "--format=%an", "-1"], capture_output=True, text=True, check=False
-    ).stdout.strip()
-    date = subprocess.run(
-        ["git", "log", "--format=%ad", "--date=short", "-1"], capture_output=True, text=True, check=False
-    ).stdout.strip()
-    return author, date
-
-
 def _get_file_history(repo_dir: Path, filepath: Path) -> tuple[str, str] | None:
     """Return (author, date) from the last commit affecting this file, tracing renames.
 
@@ -584,7 +571,7 @@ class DocCreate:
             print(f"  Auto-assigned documentId: {document_id}")
 
         # Collect git info
-        author, _ = _git_info()  # We only need the author
+        author = _git_user_name()
         today = datetime.now(UTC).strftime("%Y-%m-%d")
 
         # Build .meta.json
@@ -699,7 +686,7 @@ class DocPromote:
         # Update .meta.json fields
         meta["category"] = self.category
         meta["lastUpdated"] = datetime.now(UTC).strftime("%Y-%m-%d")
-        meta["updatedBy"], _ = _git_info()
+        meta["updatedBy"] = _git_user_name()
 
         if target_path.exists():
             log.error(f"Target path already exists: {target_path}. Remove or rename '{target_path}' before promoting.")
@@ -769,7 +756,7 @@ class DocRetire:
         log.info(f"Retired: {src_path} -> {new_path}")
 
         # Update .meta.json
-        author, _ = _git_info()
+        author = _git_user_name()
         today = datetime.now(UTC).strftime("%Y-%m-%d")
         meta["status"] = "retired"
         meta["statusChangedBy"] = author
