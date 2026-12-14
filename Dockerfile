@@ -37,6 +37,17 @@ ENTRYPOINT ["/bin/bash"]
 # ---------------------------------------------------------------------------
 FROM base AS test
 
+# Node.js for the Starlight site build test (Astro 7 needs Node 22.23 or later)
+COPY --from=node:24-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:24-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+# Fill npm's cache with the site's dependencies, so the test installs them offline
+COPY versioned_md/templates/framework/starlight/package.json /tmp/site/package.json
+RUN cd /tmp/site && sed -i 's/{{ package_name }}/site/' package.json && \
+    npm install --no-audit --no-fund && rm -rf /tmp/site
+
 COPY . .
 RUN uv pip install --python /opt/venv/bin/python --no-deps -e .
 RUN git config --global user.name "Test Runner" && \

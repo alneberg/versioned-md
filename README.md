@@ -371,6 +371,10 @@ tests are skipped on macOS. Run the full suite on Linux in Docker:
 docker build --target test -t versioned-md-test . && docker run --rm versioned-md-test
 ```
 
+`tests/test_site.py` also builds the Starlight site of a new repository with `npm` and `astro build`.
+It is skipped when `npm` is missing; the Docker image includes Node.js and has the site's npm
+packages cached, so it runs offline there.
+
 Tests marked `xfail` document known bugs; they start failing (strict) once a bug is fixed, and the
 marker should then be removed.
 
