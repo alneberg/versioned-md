@@ -375,3 +375,22 @@ def test_create_refuses_a_non_empty_directory(tmp_path):
 
     assert result.returncode != 0
     assert not (tmp_path / "docs" / "README.md").exists()
+
+
+def test_doc_import_single_file_copies_its_images(docs_repo, tmp_path):
+    source = tmp_path / "printer.md"
+    source.write_text(
+        '# Printer\n\n![](images/printer/step1.png)\n\n<img src="images/step2.png">\n\n'
+        "![logo](https://example.com/logo.png)\n\n![](images/missing.png)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "images" / "printer").mkdir(parents=True)
+    (tmp_path / "images" / "printer" / "step1.png").write_bytes(b"\x89PNG")
+    (tmp_path / "images" / "step2.png").write_bytes(b"\x89PNG")
+
+    result = docs_repo.cli("doc", "import", "-s", str(source), "-c", "reference", "-S", "ngi")
+
+    assert result.returncode == 0, result.stderr
+    assert (docs_repo.path / "docs/reference/ngi/images/printer/step1.png").exists()
+    assert (docs_repo.path / "docs/reference/ngi/images/step2.png").exists()
+    assert "Image not found, not copied" in result.stderr

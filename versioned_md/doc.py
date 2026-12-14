@@ -234,6 +234,36 @@ def _read_source_meta(source_file: Path) -> dict:
         return {}
 
 
+def _local_image_paths(body: str) -> list[str]:
+    """Relative image paths used in a markdown body: ![alt](path) and <img src="path">."""
+    paths = re.findall(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)", body)
+    paths += re.findall(r"<img\s[^>]*src=[\"']([^\"']+)", body)
+    # Leave out URLs (https:, data:, ...), site-absolute paths and anchors
+    return [path for path in paths if not re.match(r"^([a-z][a-z0-9+.-]*:|/|#)", path, re.IGNORECASE)]
+
+
+def _copy_local_images(body: str, source_file: Path, target_file: Path, docs_dir: Path, *, force: bool) -> None:
+    """Copy the images a document uses, keeping their paths relative to the document."""
+    import shutil
+    from urllib.parse import unquote
+
+    for image in _local_image_paths(body):
+        source_image = source_file.parent / unquote(image)
+        target_image = (target_file.parent / unquote(image)).resolve()
+        if not source_image.is_file():
+            log.warning(f"Image not found, not copied: {source_image}")
+            continue
+        if not target_image.is_relative_to(docs_dir.resolve()):
+            log.warning(f"Image would end up outside docs/, not copied: {image}")
+            continue
+        if target_image.exists() and not force:
+            log.info(f"Image already exists, not copied: {target_image}")
+            continue
+        target_image.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_image, target_image)
+        log.info(f"Copied image: {source_image} -> {target_image}")
+
+
 def _import_title(source_file: Path, body: str) -> str:
     """Title for an imported document.
 
@@ -1067,6 +1097,7 @@ class DocImport:
         log.info(f"  category: {self.category}")
         log.info(f"  documentId: {document_id}")
 
+        _copy_local_images(body, source_path, target_path, repo_dir / "docs", force=self.force)
         return 0
 
     def _prompt(self, message: str, default: str = "") -> str:

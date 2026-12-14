@@ -324,6 +324,8 @@ Every import also gets an `imported` field in its `.meta.json` with the `source`
 
 The `--skip-history` flag disables both, useful when importing documents that already exist in the target repo.
 
+The title comes from the source's `.meta.json`, otherwise from the document's first heading (a `#` heading if there is one), otherwise from the file name. Use `-S`/`--subdir` to put the import in a subdirectory of the category, e.g. `-S ngi` for `docs/reference/ngi/`. A single file brings along the local images it uses (`![](images/step1.png)` or `<img src="...">`) at the same paths relative to the document. Importing a directory copies all its files, and an `index.md` (as in MkDocs) is named after its folder.
+
 ## Standard Operating Procedures
 
 Step-by-step guides for common documentation workflows. These ship with every repository created by `versioned-md create` as reference documents in `docs/reference/versioned-md/`.
