@@ -65,7 +65,7 @@ versioned-md people add \
 
 Aliases are stored as a list alongside the primary handle. When matching people during imports, aliases are checked as well.
 
-`versioned-md doc import` uses this to recognise the authors of imported commits: each commit's author name and email are compared with every person's handle, name, email and aliases, and a match is written to the history as the person's handle. Authors who don't match keep their git name. So add the names and emails someone has used in git as aliases, e.g. `remi.olsen` or `remi-andre.olsen@scilifelab.se`. For a person who is already in `people.json`, edit their `aliases` list in the file directly.
+`versioned-md doc import` uses this to recognise the authors of imported commits: each commit's author name and email are compared with every person's handle, name, email and aliases, and a match is written to the history as the person's handle. Authors who don't match keep their git name. `doc create`, `doc promote` and `doc retire` record the person running them the same way, from their git `user.name`. So add the names and emails someone has used in git as aliases, e.g. `remi.olsen` or `remi-andre.olsen@scilifelab.se`. For a person who is already in `people.json`, edit their `aliases` list in the file directly.
 
 ### Expected outcome
 

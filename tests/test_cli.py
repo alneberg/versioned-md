@@ -112,7 +112,15 @@ def test_doc_create_records_who_ran_it(docs_repo):
 
     docs_repo.cli("doc", "create", "--title", "Hello World", "--category", "draft", "--description", "x")
 
-    assert docs_repo.read_meta("docs/drafts/hello-world.md")["updatedBy"] == "Carol Carlsson"
+    assert docs_repo.read_meta("docs/drafts/hello-world.md")["updatedBy"] == "carol"
+
+
+def test_doc_create_keeps_the_git_name_of_someone_not_in_people_json(docs_repo):
+    docs_repo.git("config", "user.name", "Dave Dahl")
+
+    docs_repo.cli("doc", "create", "--title", "Hello World", "--category", "draft", "--description", "x")
+
+    assert docs_repo.read_meta("docs/drafts/hello-world.md")["updatedBy"] == "Dave Dahl"
 
 
 def test_doc_promote_records_who_ran_it(docs_repo):
@@ -122,7 +130,7 @@ def test_doc_promote_records_who_ran_it(docs_repo):
 
     docs_repo.cli("doc", "promote", "--path", "docs/drafts/hello-world.md", "--category", "strict")
 
-    assert docs_repo.read_meta(f"docs/strict/{document_id}.md")["updatedBy"] == "Carol Carlsson"
+    assert docs_repo.read_meta(f"docs/strict/{document_id}.md")["updatedBy"] == "carol"
 
 
 def test_doc_retire_records_who_ran_it(docs_repo):
@@ -131,7 +139,7 @@ def test_doc_retire_records_who_ran_it(docs_repo):
 
     docs_repo.cli("doc", "retire", "--path", "docs/drafts/hello-world.md", "--reason", "Obsolete")
 
-    assert docs_repo.read_meta("docs/retired/retired-hello-world.md")["statusChangedBy"] == "Carol Carlsson"
+    assert docs_repo.read_meta("docs/retired/retired-hello-world.md")["statusChangedBy"] == "carol"
 
 
 def test_doc_promote_refuses_existing_target_without_touching_it(docs_repo):

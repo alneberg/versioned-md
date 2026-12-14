@@ -137,6 +137,11 @@ def _handle_for(people: list[dict], name: str, email: str = "") -> str:
     return name
 
 
+def _current_person(repo_dir: Path) -> str:
+    """The people.json handle of the person running the command, or their git name."""
+    return _handle_for(_load_people(repo_dir / "people.json")["people"], _git_user_name())
+
+
 def _import_source(source_file: Path) -> str:
     """Where a document is imported from: 'url#commit' of its git repository, or else its path."""
     import subprocess
@@ -618,7 +623,7 @@ class DocCreate:
             print(f"  Auto-assigned documentId: {document_id}")
 
         # Collect git info
-        author = _git_user_name()
+        author = _current_person(repo_dir)
         today = datetime.now(UTC).strftime("%Y-%m-%d")
 
         # Build .meta.json
@@ -733,7 +738,7 @@ class DocPromote:
         # Update .meta.json fields
         meta["category"] = self.category
         meta["lastUpdated"] = datetime.now(UTC).strftime("%Y-%m-%d")
-        meta["updatedBy"] = _git_user_name()
+        meta["updatedBy"] = _current_person(repo_dir)
 
         if target_path.exists():
             log.error(f"Target path already exists: {target_path}. Remove or rename '{target_path}' before promoting.")
@@ -803,7 +808,7 @@ class DocRetire:
         log.info(f"Retired: {src_path} -> {new_path}")
 
         # Update .meta.json
-        author = _git_user_name()
+        author = _current_person(repo_dir)
         today = datetime.now(UTC).strftime("%Y-%m-%d")
         meta["status"] = "retired"
         meta["statusChangedBy"] = author
