@@ -220,6 +220,20 @@ def test_doc_import_directory(docs_repo, tmp_path):
     assert result.returncode == 0, result.stdout
 
 
+def test_doc_import_folder_pages_are_named_after_their_folder(docs_repo, tmp_path):
+    source = tmp_path / "docs"
+    (source / "smrnaseq").mkdir(parents=True)
+    (source / "smrnaseq" / "index.md").write_text("# nf-core/smrnaseq\n", encoding="utf-8")
+    (source / "index.md").write_text("# Home\n", encoding="utf-8")
+
+    docs_repo.cli("doc", "import", "--source", str(source / "smrnaseq"), "--category", "reference", "-S", "smrnaseq")
+    docs_repo.cli("doc", "import", "--source", str(source), "--category", "reference", "-S", "analysis")
+
+    assert docs_repo.read_meta("docs/reference/smrnaseq/index.md")["documentId"] == "smrnaseq"
+    assert docs_repo.read_meta("docs/reference/analysis/index.md")["documentId"] == "docs"
+    assert docs_repo.read_meta("docs/reference/analysis/smrnaseq/index.md")["documentId"] == "smrnaseq"
+
+
 def test_doc_import_title_from_first_h1(docs_repo, tmp_path):
     source = tmp_path / "setup_notes.md"
     source.write_text(

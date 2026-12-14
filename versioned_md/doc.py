@@ -889,6 +889,12 @@ class DocImport:
             if self.category == "reference":
                 # Convert path to a slug (replace / and - with -)
                 path_slug = str(rel_path.with_suffix(""))
+                if rel_path.stem == "index":
+                    # A folder page (e.g. MkDocs' smrnaseq/index.md) is named after its folder
+                    if rel_path.parent == Path("."):
+                        path_slug = source_dir.name
+                    else:
+                        path_slug = str(rel_path.parent)
                 path_slug = path_slug.replace("/", "-").replace("_", "-")
                 document_id = _slugify(path_slug)
             else:
