@@ -112,7 +112,7 @@ versioned-md doc create \
 versioned-md people add --name "John Smith" --handle "john" --initials "JS"
 
 # Promote a draft to strict
-versioned-md doc promote docs/drafts/hello-world.md --category strict
+versioned-md doc promote --path docs/drafts/hello-world.md --category strict
 
 # Push to GitHub
 git remote add origin git@github.com:your-org/my-docs.git
@@ -181,10 +181,10 @@ The typical workflow for managing documents:
 versioned-md doc create --title "My Feature" --category draft
 
 # 2. Promote to strict
-versioned-md doc promote docs/drafts/my-feature.md --category strict
+versioned-md doc promote --path docs/drafts/my-feature.md --category strict
 
 # 3. Retire a document (moves to docs/retired/)
-versioned-md doc retire docs/strict/1001-old-doc.md --reason "Replaced by 1020"
+versioned-md doc retire --path docs/strict/1001.md --reason "Replaced by 1020"
 ```
 
 ### Document Lifecycle
@@ -292,9 +292,11 @@ All document metadata is stored in a companion `.meta.json` file alongside each 
 
 The `responsible` field tracks the person owning the document. It is user-mutable and independent of git committer metadata.
 
+Documents that ship with the template carry a `template: true` flag in their `.meta.json` so their provenance (included by template generation) stays visible after syncs. The flag is not CI-managed.
+
 ### Schema Rules Enforced by CI
 
-- `category` must match the document's parent directory (`strict`, `draft`, `reference`, or `retired`)
+- `category` must match the document's top-level directory under `docs/` (`strict`, `draft`, `reference`, or `retired`); subdirectories are allowed at any depth (e.g. `docs/reference/versioned-md/`)
 - `documentId` must be a unique 4-digit number for `strict` and `draft` categories
 - `strict` filenames must equal the `documentId` (e.g., `1001.md`)
 - `version_history` entries are immutable once written; only appending new entries is allowed
@@ -314,25 +316,29 @@ versioned-md doc import -s my-file.md -c draft
 versioned-md doc import -s my-file.md -c draft --skip-history
 ```
 
-The `--skip-history` flag disables automatic `version_history` merging from the source `.meta.json`, useful when importing documents that already exist in the target repo.
+Without a companion `.meta.json`, the history is read from git instead: each of the last 10 commits that touched the source file becomes an `imported` entry with its own author, date and message. Older commits are left out, so version 1 is the oldest of those 10. The top-level `version`, `lastUpdated` and `updatedBy` then describe the latest imported version. Merging the import PR does not add a version: CI only fills in `commitHash`, `prNumber` and the reviewers of the import PR, so the last original author stays as `updatedBy` until the document is next changed.
+
+Every import also gets an `imported` field in its `.meta.json` with the `source` (repository URL and commit, or the file's path), the `date` and who ran the import (`by`).
+
+The `--skip-history` flag disables both, useful when importing documents that already exist in the target repo.
 
 ## Standard Operating Procedures
 
-Step-by-step guides for common documentation workflows. These ship with every repository created by `versioned-md create` as reference documents in `docs/reference/`.
+Step-by-step guides for common documentation workflows. These ship with every repository created by `versioned-md create` as reference documents in `docs/reference/versioned-md/`.
 
-- [Using versioned-md](versioned_md/templates/docs/reference/01-using-versioned-md.md) — Create a repo from scratch, bootstrap with people and first document
-- [Creating Documents](versioned_md/templates/docs/reference/02-creating-documents.md) — Drafts, strict documents, and reference docs
-- [Updating Documents](versioned_md/templates/docs/reference/03-updating-documents.md) — Promote drafts to strict, retire outdated docs, import from elsewhere
-- [Team Management](versioned_md/templates/docs/reference/04-team-management.md) — Add people, bulk import from GitHub, deactivate team members
-- [CI & Governance](versioned_md/templates/docs/reference/05-ci-and-governance.md) — The PR workflow, CI checks, and what happens on merge
-- [Maintenance & Admin](versioned_md/templates/docs/reference/06-maintenance-and-admin.md) — Update CI templates, validate metadata, migrate legacy repos
-- [Reference](versioned_md/templates/docs/reference/07-reference.md) — Field reference (mutable vs protected), version history rules, troubleshooting
+- [Using versioned-md](versioned_md/templates/docs/reference/versioned-md/01-using-versioned-md.md) — Create a repo from scratch, bootstrap with people and first document
+- [Creating Documents](versioned_md/templates/docs/reference/versioned-md/02-creating-documents.md) — Drafts, strict documents, and reference docs
+- [Updating Documents](versioned_md/templates/docs/reference/versioned-md/03-updating-documents.md) — Promote drafts to strict, retire outdated docs, import from elsewhere
+- [Team Management](versioned_md/templates/docs/reference/versioned-md/04-team-management.md) — Add people, bulk import from GitHub, deactivate team members
+- [CI & Governance](versioned_md/templates/docs/reference/versioned-md/05-ci-and-governance.md) — The PR workflow, CI checks, and what happens on merge
+- [Maintenance & Admin](versioned_md/templates/docs/reference/versioned-md/06-maintenance-and-admin.md) — Update CI templates, validate metadata, migrate legacy repos
+- [Reference](versioned_md/templates/docs/reference/versioned-md/07-reference.md) — Field reference (mutable vs protected), version history rules, troubleshooting
 
 You can also view these from your own repo after running `versioned-md create`:
 
 ```bash
 # View the SOPs in your local docs directory
-ls docs/reference/
+ls docs/reference/versioned-md/
 ```
 
 ## Development
@@ -343,6 +349,26 @@ uv pip install -e ".[dev]"  # add dev deps
 uv run ruff check .   # lint
 uv run ruff format .  # format
 ```
+
+### Testing
+
+The tests create a real documentation repository with `versioned-md create` and drive it through
+pull requests. The CI workflows in `versioned_md/templates/.github/workflows/` are executed step by
+step like on a GitHub runner, against a small fake GitHub API (see `tests/workflow_runner.py`).
+
+```bash
+uv run pytest
+```
+
+The `update-metadata` workflow uses GNU `grep -P`, as available on GitHub's Ubuntu runners, so those
+tests are skipped on macOS. Run the full suite on Linux in Docker:
+
+```bash
+docker build --target test -t versioned-md-test . && docker run --rm versioned-md-test
+```
+
+Tests marked `xfail` document known bugs; they start failing (strict) once a bug is fixed, and the
+marker should then be removed.
 
 ## License
 

@@ -3,7 +3,7 @@
 import json
 import logging
 import os
-import sys
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -22,13 +22,6 @@ DOC_BODY_TEMPLATE = """# {title}
 <!-- Add document content below -->
 
 """
-
-
-def _ensure_people_json(repo_dir: Path) -> None:
-    """Verify people.json exists in the repo."""
-    if not (repo_dir / "people.json").exists():
-        log.error("people.json not found. Run 'versioned-md init .' first.")
-        sys.exit(1)
 
 
 def _git_info() -> tuple[str, str]:
@@ -80,6 +73,271 @@ def _get_file_history(repo_dir: Path, filepath: Path) -> tuple[str, str] | None:
     return None
 
 
+def _get_git_remote_url(repo_path: Path) -> str:
+    """Get the remote URL for a git repository."""
+    import subprocess
+
+    try:
+        # Try origin first
+        result = subprocess.run(
+            ["git", "-C", str(repo_path), "remote", "get-url", "origin"], capture_output=True, text=True, check=False
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+
+        # If origin doesn't exist, try any remote
+        result = subprocess.run(["git", "-C", str(repo_path), "remote"], capture_output=True, text=True, check=False)
+        if result.returncode == 0:
+            remotes = result.stdout.strip().splitlines()
+            if remotes:
+                result = subprocess.run(
+                    ["git", "-C", str(repo_path), "remote", "get-url", remotes[0]],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if result.returncode == 0:
+                    return result.stdout.strip()
+
+    except (subprocess.SubprocessError, OSError) as e:
+        log.debug(f"Error getting remote URL for {repo_path}: {e}")
+
+    return ""
+
+
+def _web_url(remote_url: str) -> str:
+    """Turn a git remote URL into a web URL, or '' if it is neither SSH nor HTTPS.
+
+    git@github.com:user/repo.git and https://github.com/user/repo.git both
+    become https://github.com/user/repo.
+    """
+    if remote_url.startswith("git@"):
+        match = re.match(r"git@([^:]+):(.+?)(?:\.git)?$", remote_url)
+        if match:
+            domain, repo_path = match.groups()
+            return f"https://{domain}/{repo_path}"
+    elif remote_url.startswith("https://"):
+        return remote_url.removesuffix(".git")
+    return ""
+
+
+def _find_git_root(path: Path) -> Path | None:
+    """Return the root of the git repository containing *path*, or None."""
+    for directory in path.resolve().parents:
+        if (directory / ".git").exists():
+            return directory
+    return None
+
+
+def _git_user_name() -> str:
+    """Return the name of the person running the command, from git config."""
+    import subprocess
+
+    result = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True, check=False)
+    return result.stdout.strip()
+
+
+def _import_source(source_file: Path) -> str:
+    """Where a document is imported from: 'url#commit' of its git repository, or else its path."""
+    import subprocess
+
+    git_root = _find_git_root(source_file)
+    if git_root:
+        url = _web_url(_get_git_remote_url(git_root))
+        result = subprocess.run(
+            ["git", "-C", str(git_root), "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+        )
+        commit = result.stdout.strip()
+        if url and commit:
+            return f"{url}#{commit}"
+    return str(source_file.resolve())
+
+
+def _get_git_history(file_path: Path, max_commits: int = 10) -> list[dict]:
+    """Extract git commit history from a file, even if it's in a different git repo.
+
+    Returns a list of version_history entries with:
+    - version: commit sequence number
+    - updated_by: author name
+    - last_updated: commit date (YYYY-MM-DD)
+    - commit_hash: full commit hash
+    - source_repo: URL of the source repository and commit hash in format "url#hash"
+    - action: 'imported'
+    - message: commit message
+    """
+    import subprocess
+
+    if not file_path.exists():
+        return []
+
+    git_root = _find_git_root(file_path)
+    if not git_root:
+        return []
+
+    # Web URL of the source repo, used for each entry's source_repo
+    source_url = _web_url(_get_git_remote_url(git_root))
+
+    # Get relative path from git root
+    rel_path = str(file_path.resolve().relative_to(git_root))
+
+    # Get commit history
+    cmd = [
+        "git",
+        "-C",
+        str(git_root),
+        "log",
+        "--follow",
+        f"--max-count={max_commits}",
+        "--pretty=format:%H|||%an|||%ad|||%s",
+        "--date=short",
+        "--",
+        rel_path,
+    ]
+
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            return []
+
+        history = []
+        lines = result.stdout.strip().split("\n") if result.stdout.strip() else []
+
+        for i, line in enumerate(reversed(lines)):  # Reverse to get oldest first
+            if not line:
+                continue
+
+            parts = line.split("|||", 3)
+            if len(parts) < 3:
+                continue
+
+            commit_hash, author, date, commit_msg = parts[:4] if len(parts) >= 4 else (parts[0], parts[1], parts[2], "")
+            commit_hash = commit_hash.strip()
+
+            # Create sourceRepo field with URL#hash format
+            source_repo = f"{source_url}#{commit_hash}" if source_url else ""
+
+            history.append(
+                {
+                    "version": str(i + 1),
+                    "updated_by": author.strip(),
+                    "last_updated": date.strip(),
+                    "commit_hash": commit_hash,
+                    "source_repo": source_repo,
+                    "action": "imported",
+                    "message": commit_msg.strip(),
+                }
+            )
+
+        return history
+
+    except (subprocess.SubprocessError, OSError) as e:
+        log.debug(f"Error getting git history for {file_path}: {e}")
+        return []
+
+
+def _read_source_meta(source_file: Path) -> dict:
+    """Return the source document's .meta.json, or {} if it has none or it can't be read."""
+    source_meta_path = source_file.with_suffix(".meta.json")
+    if not source_meta_path.exists():
+        return {}
+    try:
+        return json.loads(source_meta_path.read_text(encoding="utf-8")) or {}
+    except json.JSONDecodeError:
+        log.warning(f"Ignoring invalid {source_meta_path}")
+        return {}
+
+
+def _import_title(source_file: Path, body: str) -> str:
+    """Title for an imported document.
+
+    The first '#' heading, otherwise the first heading of any level, otherwise
+    the file name. Lines inside fenced code blocks (e.g. shell comments) are skipped.
+    """
+    first_heading = ""
+    in_code_block = False
+    for line in body.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            in_code_block = not in_code_block
+            continue
+        if in_code_block:
+            continue
+        match = re.match(r"^ {0,3}(#{1,6})\s+(.+)$", line)
+        if not match:
+            continue
+        if match.group(1) == "#":
+            return match.group(2).strip()
+        if not first_heading:
+            first_heading = match.group(2).strip()
+    if first_heading:
+        return first_heading
+    return source_file.stem.replace("-", " ").replace("_", " ").title()
+
+
+def _build_imported_meta(
+    source_file: Path,
+    target_file: Path,
+    title: str,
+    category: str,
+    document_id: str,
+    *,
+    skip_history: bool,
+    skip_existing: bool,
+) -> dict:
+    """Build the .meta.json for an imported document.
+
+    The history comes from the source's .meta.json if it has one, otherwise from
+    the git log of the source file. Every entry keeps its original author and date.
+    The top-level version, lastUpdated and updatedBy describe the latest imported
+    entry; merging the import does not add a version (see update-metadata.py).
+    The 'imported' field records where the document came from, when and by whom.
+    """
+    importer = _git_user_name()
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    meta_json = {
+        "title": title,
+        "description": "",
+        "category": category,
+        "documentId": document_id,
+        "status": "active",
+        "version": "0",
+        "lastUpdated": today,
+        "updatedBy": importer,
+        "reviewer": [],
+        "commitHash": "",  # Will be filled by CI
+        "prNumber": "",  # Will be filled by CI
+        "imported": {"source": _import_source(source_file), "date": today, "by": importer},
+        "version_history": [],
+    }
+
+    source_meta = _read_source_meta(source_file)
+    if source_meta.get("title"):
+        meta_json["title"] = source_meta["title"]
+    if source_meta.get("description"):
+        meta_json["description"] = source_meta["description"]
+
+    if skip_history:
+        log.info("  version_history: skipped (--skip-history)")
+        return meta_json
+
+    if source_meta.get("version_history"):
+        history = _merge_version_history(target_file, source_meta["version_history"], skip_existing=skip_existing)
+        log.info(f"  version_history: {len(history)} entries imported from .meta.json")
+    else:
+        history = _get_git_history(source_file)
+        if history:
+            log.info(f"  version_history: {len(history)} entries imported from git history")
+        else:
+            log.info("  version_history: no source .meta.json or git history found")
+
+    if history:
+        last = history[-1]
+        meta_json["version_history"] = history
+        meta_json["version"] = last["version"]
+        meta_json["lastUpdated"] = last["last_updated"]
+        meta_json["updatedBy"] = last["updated_by"]
+    return meta_json
+
+
 def _load_counter(repo_dir: Path) -> int:
     """Load next document ID counter."""
     counter_path = repo_dir / ".doc_id_counter.json"
@@ -88,8 +346,8 @@ def _load_counter(repo_dir: Path) -> int:
             data = json.loads(counter_path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 return int(data.get("next_id", 1001))
-        except Exception:
-            pass
+        except (json.JSONDecodeError, OSError) as e:
+            log.debug(f"Error reading counter file {counter_path}: {e}")
     return 1001
 
 
@@ -118,7 +376,8 @@ def _load_meta(path: Path) -> dict:
     if meta_path.exists():
         try:
             return json.loads(meta_path.read_text(encoding="utf-8")) or {}
-        except Exception:
+        except (json.JSONDecodeError, OSError) as e:
+            log.debug(f"Error reading meta file {meta_path}: {e}")
             return {}
     return {"version_history": []}
 
@@ -176,12 +435,21 @@ def _save_meta(path: Path, data: dict) -> None:
 
 def _slugify(text: str) -> str:
     """Convert a string to a URL-safe slug."""
-    import re
-
     text = text.lower().strip()
     text = re.sub(r"[^\w\s-]", "", text)
     text = re.sub(r"[\s_]+", "-", text)
     return text
+
+
+def _visible_files(base_dir: Path) -> list[Path]:
+    """Find all files recursively in base_dir, skipping hidden files and directories such as .git and .DS_Store."""
+    results = []
+    for root, dirs, files in os.walk(base_dir):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for f in files:
+            if not f.startswith("."):
+                results.append(Path(root) / f)
+    return results
 
 
 def _find_all_md(base_dir: Path) -> list[Path]:
@@ -209,7 +477,8 @@ def _collect_existing_ids(repo_dir: Path, category: str) -> dict[str, Path]:
             did = meta.get("documentId", "")
             if did:
                 ids[did] = md_file
-        except Exception:
+        except (json.JSONDecodeError, OSError) as e:
+            log.debug(f"Error reading meta file {md_file}: {e}")
             continue
     return ids
 
@@ -315,7 +584,7 @@ class DocCreate:
             print(f"  Auto-assigned documentId: {document_id}")
 
         # Collect git info
-        author, date = _git_info()
+        author, _ = _git_info()  # We only need the author
         today = datetime.now(UTC).strftime("%Y-%m-%d")
 
         # Build .meta.json
@@ -432,37 +701,17 @@ class DocPromote:
         meta["lastUpdated"] = datetime.now(UTC).strftime("%Y-%m-%d")
         meta["updatedBy"], _ = _git_info()
 
-        # Handle .meta.json — move from old location
-        old_meta_path = src_path.with_suffix(".meta.json")
-        new_meta_path = target_path.with_suffix(".meta.json")
-        if source_in_same_dir := src_path.parent == target_path.parent:
-            old_meta_path = target_path.with_suffix(".meta.json")
-            new_meta_path = old_meta_path
-        if old_meta_path.exists() and not source_in_same_dir:
-            import shutil
-
-            shutil.copy2(old_meta_path, new_meta_path)
-            # Will be updated further below
-        elif old_meta_path.exists():
-            import shutil
-
-            shutil.copy2(old_meta_path, new_meta_path)
-            new_meta_path = old_meta_path
-
-        # Rename in-progress doc to avoid conflict
         if target_path.exists():
             log.error(f"Target path already exists: {target_path}. Remove or rename '{target_path}' before promoting.")
             return 1
 
-        # Move the .md file
+        # Move the .md file, and write its .meta.json at the new location only
         import shutil
 
-        shutil.copy2(src_path, target_path)
-        src_path.unlink()
-        log.info(f"Promoted: {src_path} -> {target_path}")
-
-        # Update .meta.json at new location
+        shutil.move(src_path, target_path)
+        src_path.with_suffix(".meta.json").unlink(missing_ok=True)
         _save_meta(target_path, meta)
+        log.info(f"Promoted: {src_path} -> {target_path}")
 
         log.info(f"  documentId: {meta.get('documentId')}")
         return 0
@@ -515,8 +764,8 @@ class DocRetire:
 
         import shutil
 
-        shutil.copy2(src_path, new_path)
-        src_path.unlink()
+        shutil.move(src_path, new_path)
+        src_path.with_suffix(".meta.json").unlink(missing_ok=True)
         log.info(f"Retired: {src_path} -> {new_path}")
 
         # Update .meta.json
@@ -547,13 +796,14 @@ class DocRetire:
 
 
 class DocImport:
-    """Import an existing markdown file into the versioned-md structure."""
+    """Import an existing markdown file or directory into the versioned-md structure."""
 
     def __init__(
         self,
         source: str = "",
         category: str = "",
         document_id: str = "",
+        subdirectory: str = "",
         interactive: bool = False,
         dry_run: bool = False,
         force: bool = False,
@@ -563,11 +813,143 @@ class DocImport:
         self.source = source
         self.category = category
         self.document_id = document_id
+        self.subdirectory = subdirectory
         self.interactive = interactive
         self.dry_run = dry_run
         self.force = force
         self.skip_existing = skip_existing
         self.skip_history = skip_history
+
+    def _import_directory(self, repo_dir: Path, source_dir: Path) -> int:
+        """Import an entire directory with its structure and assets."""
+        if not self.category:
+            if self.interactive:
+                self.category = self._prompt("Category (strict, draft, or reference)", default="reference")
+            else:
+                log.error("No category provided. Use --category.")
+                return 1
+
+        if self.category not in VALID_CATEGORIES:
+            log.error(f"Invalid category '{self.category}'. Must be 'strict', 'draft', or 'reference'.")
+            return 1
+
+        # Determine target directory
+        target_base = repo_dir / CAT_DIR_MAP.get(self.category, f"docs/{self.category}")
+        if self.subdirectory:
+            target_base = target_base / self.subdirectory
+
+        # Create target directory
+        if self.dry_run:
+            log.info(f"[DRY RUN] Would create directory: {target_base}")
+        else:
+            target_base.mkdir(parents=True, exist_ok=True)
+
+        # Find all markdown files in the source directory
+        md_files = []
+        for source_file in _visible_files(source_dir):
+            if source_file.suffix == ".md":
+                md_files.append(source_file)
+
+        if not md_files:
+            log.error(f"No markdown files found in {source_dir}")
+            return 1
+
+        # Process each markdown file
+        for source_file in md_files:
+            # Calculate relative path from source directory
+            rel_path = source_file.relative_to(source_dir)
+            target_file = target_base / rel_path
+
+            # Create target directory if it doesn't exist
+            if not self.dry_run:
+                target_file.parent.mkdir(parents=True, exist_ok=True)
+
+            # Check if target exists
+            if target_file.exists():
+                if self.skip_existing:
+                    log.info(f"Skipping existing file: {target_file}")
+                    continue
+                if not self.force:
+                    log.error(
+                        f"Target already exists: {target_file}. Use --force to overwrite or --dry-run to preview."
+                    )
+                    return 1
+                log.warning(f"Overwriting existing file: {target_file}")
+
+            # Read source content
+            try:
+                body = source_file.read_text(encoding="utf-8")
+            except Exception as e:
+                log.error(f"Error reading {source_file}: {e}")
+                return 1
+
+            title = _import_title(source_file, body)
+
+            # Determine documentId (use directory/filename path for reference category)
+            if self.category == "reference":
+                # Convert path to a slug (replace / and - with -)
+                path_slug = str(rel_path.with_suffix(""))
+                path_slug = path_slug.replace("/", "-").replace("_", "-")
+                document_id = _slugify(path_slug)
+            else:
+                # For strict/draft, use the document_id parameter or auto-assign
+                document_id = self.document_id or ""
+                if not document_id:
+                    skip_ids = set()
+                    for cat in VALID_CATEGORIES:
+                        skip_ids.update(_collect_existing_ids(repo_dir, cat))
+                    document_id = _next_id(repo_dir, skip_ids, save=not self.dry_run)
+                    log.info(f"Auto-assigned documentId: {document_id}")
+
+            meta_json = _build_imported_meta(
+                source_file,
+                target_file,
+                title,
+                self.category,
+                document_id,
+                skip_history=self.skip_history,
+                skip_existing=self.skip_existing,
+            )
+
+            # Write plain markdown file (no frontmatter)
+            if not self.dry_run:
+                _write_md_file(target_file, meta_json["title"], meta_json.get("description", ""), body)
+
+            # Save .meta.json
+            if not self.dry_run:
+                _save_meta(target_file, meta_json)
+
+            log.info(f"Imported: {source_file} -> {target_file}")
+            log.info(f"  title: {meta_json.get('title')}")
+            log.info(f"  category: {self.category}")
+            log.info(f"  documentId: {document_id}")
+
+        # Copy non-markdown files (images, etc.)
+        for source_asset in _visible_files(source_dir):
+            if source_asset.name.endswith(".md") or source_asset.name.endswith(".meta.json"):
+                continue
+            rel_asset_path = source_asset.relative_to(source_dir)
+            target_asset = target_base / rel_asset_path
+
+            if target_asset.exists() and not self.force:
+                if self.skip_existing:
+                    log.info(f"Skipping existing asset: {target_asset}")
+                    continue
+                log.error(f"Asset already exists: {target_asset}. Use --force to overwrite.")
+                return 1
+
+            if not self.dry_run:
+                target_asset.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    import shutil
+
+                    shutil.copy2(source_asset, target_asset)
+                    log.info(f"Copied asset: {source_asset} -> {target_asset}")
+                except Exception as e:
+                    log.error(f"Error copying {source_asset}: {e}")
+                    return 1
+
+        return 0
 
     def run(self, repo_dir: Path) -> int:
         source_path = Path(self.source)
@@ -575,9 +957,14 @@ class DocImport:
             source_path = repo_dir / source_path
 
         if not source_path.exists():
-            log.error(f"Source file not found: {source_path}")
+            log.error(f"Source not found: {source_path}")
             return 1
 
+        # Handle directory import
+        if source_path.is_dir():
+            return self._import_directory(repo_dir, source_path)
+
+        # Handle single file import
         if not self.source.endswith(".md"):
             log.error(f"Source file must be a markdown file (.md): {source_path}")
             return 1
@@ -630,12 +1017,6 @@ class DocImport:
                 document_id = _next_id(repo_dir, skip_ids, save=not self.dry_run)
                 log.info(f"Auto-assigned documentId: {document_id}")
 
-        # Enrich with git history for source file
-        git_history = _get_file_history(repo_dir, source_path)
-        author = git_history[0] if git_history else None
-        date = git_history[1] if git_history else None
-        today = datetime.now(UTC).strftime("%Y-%m-%d")
-
         # Determine target path
         target_dir = repo_dir / CAT_DIR_MAP.get(self.category, f"docs/{self.category}")
         if self.category == "draft":
@@ -660,82 +1041,27 @@ class DocImport:
                 return 1
             log.warning(f"Overwriting existing target: {target_path}")
 
+        title = _import_title(source_path, body)
+        meta_json = _build_imported_meta(
+            source_path,
+            target_path,
+            title,
+            self.category,
+            document_id,
+            skip_history=self.skip_history,
+            skip_existing=self.skip_existing,
+        )
+
         # Dry-run: just report
         if self.dry_run:
             log.info(f"[DRY RUN] Would create: {target_path}")
+            log.info(f"  source: {source_path}")
             log.info(f"  category: {self.category}")
             log.info(f"  documentId: {document_id}")
-            if source_path.exists():
-                log.info(f"  source: {source_path}")
-            source_meta_path = source_path.with_suffix(".meta.json")
-            if not self.skip_history and source_meta_path.exists():
-                try:
-                    source_meta_data = json.loads(source_meta_path.read_text(encoding="utf-8")) or {}
-                except (json.JSONDecodeError, FileNotFoundError):
-                    source_meta_data = {}
-                history = source_meta_data.get("version_history") or []
-                merged = _merge_version_history(target_path, history, skip_existing=self.skip_existing)
-                log.info(f"  version_history: {len(history)} entries")
-                skipped = len(history) - len([e for e in merged if e.get("action") == "imported"])
-                if skipped:
-                    log.info(f"  {skipped} versions already exist (skipped with --skip-existing)")
-            elif self.skip_history:
-                log.info("  version_history: skipped (--skip-history)")
-            else:
-                log.info("  version_history: no source .meta.json found")
             return 0
 
-        # Create target directory and write plain markdown
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-
-        # Title for the markdown body
-        title = source_path.stem.replace("-", " ").title()
-
-        # Build .meta.json with all top-level fields
-        meta_json = {
-            "title": title,
-            "description": "",
-            "category": self.category,
-            "documentId": document_id,
-            "status": "active",
-            "version": "0",
-            "lastUpdated": date or today,
-            "updatedBy": author or _git_info()[0],
-            "reviewer": [],
-            "commitHash": "",
-            "prNumber": "",
-            "version_history": [],
-        }
-
-        # Merge version_history from source .meta.json
-        source_meta_path = source_path.with_suffix(".meta.json")
-        if not self.skip_history and source_meta_path.exists():
-            try:
-                source_meta_data = json.loads(source_meta_path.read_text(encoding="utf-8")) or {}
-                history = source_meta_data.get("version_history") or []
-
-                # Preserve title/description from source if available
-                if source_meta_data.get("title"):
-                    meta_json["title"] = source_meta_data["title"]
-                if source_meta_data.get("description"):
-                    meta_json["description"] = source_meta_data["description"]
-
-                meta_json["version_history"] = _merge_version_history(
-                    target_path, history, skip_existing=self.skip_existing
-                )
-                imported = len([e for e in meta_json["version_history"] if e.get("action") == "imported"])
-                log.info(f"  version_history: {imported} entries imported")
-            except (json.JSONDecodeError, FileNotFoundError):
-                meta_json["version_history"] = []
-                log.info("  version_history: no valid source .meta.json found")
-        else:
-            meta_json["version_history"] = []
-            if self.skip_history:
-                log.info("  version_history: skipped (--skip-history)")
-            else:
-                log.info("  version_history: no source .meta.json found")
-
         # Write plain markdown file (no frontmatter)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
         _write_md_file(target_path, meta_json["title"], meta_json.get("description", ""), body)
 
         # Save .meta.json

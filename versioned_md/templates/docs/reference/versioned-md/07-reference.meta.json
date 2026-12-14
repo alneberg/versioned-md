@@ -1,0 +1,30 @@
+{
+  "title": "Reference",
+  "description": "Field reference, version history rules, and troubleshooting",
+  "category": "reference",
+  "documentId": "07-reference",
+  "status": "active",
+  "version": "1",
+  "lastUpdated": "2026-06-25",
+  "updatedBy": "johannes",
+  "reviewer": [
+    "sarah",
+    "mike"
+  ],
+  "commitHash": "",
+  "prNumber": "",
+  "template": true,
+  "version_history": [
+    {
+      "version": "1",
+      "last_updated": "2026-06-25",
+      "updated_by": "johannes",
+      "reviewer": [
+        "sarah",
+        "mike"
+      ],
+      "commit_hash": "",
+      "action": "created"
+    }
+  ]
+}

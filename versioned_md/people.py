@@ -11,7 +11,7 @@ from pathlib import Path
 
 import requests
 
-from versioned_md.reviewers import fetch_reviewers
+from versioned_md.templates.lib.reviewers import fetch_reviewers
 
 PEOPLE_FILE = Path("people.json")
 log = logging.getLogger(__name__)

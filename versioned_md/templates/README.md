@@ -66,7 +66,14 @@ This will create a PR from the `TEMPLATE` branch into `main` that you can review
 
 This repo includes a [Starlight](https://starlight.astro.build/) (Astro) static site, scaffolded
 by versioned-md. It serves the documents in `docs/` directly — no frontmatter required, titles
-are derived from each document.
+are derived from the `.meta.json` sidecars. Under each document's header, a small muted table shows its
+last update from the sidecar: **Document ID**, **Last updated**, **Updated by**, and **Reviewed by**
+(built by the remark plugin in `src/remark-doc-metadata.ts`, styled in `src/styles/custom.css`).
+The sidebar's **Documents overview** page
+(`src/pages/documents.astro`) lists every versioned document with its last update, built from
+the sidecars. Each document that has links ends with summary sections: **Links on this page**
+and, where other documents link to it, **Links pointing to this page** (built by the remark plugins in
+`src/remark-link-summaries.ts` from the link graph in `src/link-graph.ts`).
 
 ```bash
 npm install
@@ -80,8 +87,8 @@ template: `versioned-md sync` may update them, and you are free to customise the
 (theme, sidebar, deployment, …) — customisations stay on `main` and only the `TEMPLATE` branch
 is refreshed by sync.
 
-Note: document metadata (version, reviewers, history) lives in the companion `.meta.json` files
-and is not rendered by the default scaffold. Extend the theme to surface it as needed.
+Note: some document metadata (version, history) is not rendered by the default
+scaffold. Extend the theme to surface it as needed.
 
 {% endif %}
 ## Quick Start

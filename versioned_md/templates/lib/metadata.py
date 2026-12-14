@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
-import yaml
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +26,7 @@ except Exception:
 PROTECTED_TOP_LEVEL_KEYS = (
     "category", "documentId", "status",
     "version", "lastUpdated", "updatedBy",
-    "reviewer", "commitHash", "prNumber",
+    "reviewer", "commitHash", "prNumber", "imported",
 )
 
 # Top-level fields that users are allowed to change in a PR
@@ -232,8 +231,8 @@ def validate_meta_json(path: str | Path) -> tuple[bool, list[str]]:
 
     # Validate top-level fields
     category = data.get("category")
-    if category and category not in ("strict", "draft", "retired"):
-        errors.append(f"{p}: 'category' must be one of 'strict', 'draft', 'retired'")
+    if category and category not in ("strict", "draft", "retired", "reference"):
+        errors.append(f"{p}: 'category' must be one of 'strict', 'draft', 'retired', 'reference'")
 
     document_id = data.get("documentId")
     if category and category in ("strict", "draft"):
@@ -293,7 +292,7 @@ def validate_meta_pr_history(base_history: list[dict], pr_history: list[dict]) -
 
     Rules:
     - No new versions should be added to an existing document.
-    - Existing entries must not have modified version or updated_by.
+    - Existing entries must stay exactly as they are, field by field.
     - First PR on a new document (empty base) allows any history (e.g. imports).
 
     Returns a list of error messages (empty = OK).
@@ -315,36 +314,48 @@ def validate_meta_pr_history(base_history: list[dict], pr_history: list[dict]) -
             f"Only version history imports on new documents are allowed.",
         )
 
-    # Compare existing entries on version + updated_by
+    # Existing entries are locked: every field must stay exactly as it was
     for version, base_entry in base_by_version.items():
         pr_entry = pr_by_version.get(version)
         if pr_entry is None:
+            errors.append(f"version_history[{version}]: entry was removed. Only CI may modify version_history.")
             continue
-
-        base_ver = base_entry.get("version")
-        pr_ver = pr_entry.get("version")
-        base_by = base_entry.get("updated_by")
-        pr_by = pr_entry.get("updated_by")
-
-        if base_ver and base_ver != pr_ver:
-            errors.append(
-                f"version_history[{version}]: 'version' changed from '{base_ver}' to '{pr_ver}'. "
-                f"Only CI may modify version_history.",
-            )
-        if base_by and base_by != pr_by:
-            errors.append(
-                f"version_history[{version}]: 'updated_by' changed from '{base_by}' to '{pr_by}'. "
-                f"Only CI may modify version_history.",
-            )
+        for field in sorted(set(base_entry) | set(pr_entry)):
+            if base_entry.get(field) != pr_entry.get(field):
+                errors.append(
+                    f"version_history[{version}]: '{field}' changed from '{base_entry.get(field)}' "
+                    f"to '{pr_entry.get(field)}'. Only CI may modify version_history.",
+                )
 
     return errors
 
 
+def category_dir(path: str | Path) -> str | None:
+    """Return the top-level directory under ``docs/`` for a document path.
+
+    ``docs/reference/versioned-md/01-x.md`` → ``"reference"``. Subdirectories are
+    allowed at any depth; only the first component determines the category.
+    Returns ``None`` if the path is not inside a category directory.
+    """
+    parts = Path(path).parts
+    if "docs" in parts:
+        i = parts.index("docs")
+        if len(parts) > i + 2:
+            return parts[i + 1]
+    return None
+
+
 def validate_category_in_dir(path: str | Path, category: str) -> bool:
-    """Return ``True`` if *category* matches the expected parent directory."""
-    p = Path(path)
-    parent_dir = p.parent.name
-    return parent_dir == category
+    """Return ``True`` if *category* matches the top-level ``docs/`` directory.
+
+    Subdirectories are allowed at any depth (e.g. a ``reference`` document in
+    ``docs/reference/sop/``).
+    """
+    cat_dir = category_dir(path)
+    if cat_dir is None:
+        return True
+    expected = "draft" if cat_dir == "drafts" else cat_dir
+    return category in (expected, "retired")
 
 
 def find_changed_md_refs(base_ref: str, head_ref: str) -> list[str]:
