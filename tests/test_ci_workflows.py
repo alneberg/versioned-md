@@ -355,6 +355,18 @@ def test_merge_records_approved_reviewers(docs_repo, gnu_grep):
     assert meta["version_history"][0]["reviewer"] == ["bob"]
 
 
+def test_merge_records_reviewer_missing_from_people_json_with_warning(docs_repo, gnu_grep):
+    md_path = create_draft(docs_repo, "add-draft", "Hello World")
+    number = docs_repo.open_pr("add-draft", "alice")
+    docs_repo.approve(number, "mallory")
+
+    result = docs_repo.merge_pr(number)
+
+    assert result.returncode == 0, result.output
+    assert "::warning::Approved reviewer 'mallory' is not listed in people.json" in result.output
+    assert docs_repo.read_meta(md_path)["reviewer"] == ["mallory"]
+
+
 def test_merge_records_pr_author_handle(docs_repo, gnu_grep):
     md_path = merge_new_draft(docs_repo)
 

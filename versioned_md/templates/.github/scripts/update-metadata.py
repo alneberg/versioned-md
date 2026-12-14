@@ -247,7 +247,8 @@ def main() -> int:
             return 1
         print(f"PR #{pr_number} was opened by {author}")
 
-        # Validate that all approved reviewers exist in people.json
+        # Warn about approved reviewers missing from people.json. The PR is already
+        # merged, so record them anyway; adding them to people.json later is enough.
         import subprocess
 
         people_result = subprocess.run(
@@ -263,11 +264,9 @@ def main() -> int:
             for reviewer in reviewers:
                 if reviewer not in people_handles:
                     print(
-                        f"ERROR: Approved reviewer '{reviewer}' is not listed in people.json. "
-                        f"Run 'versioned-md people import' to add them.",
-                        file=sys.stderr,
+                        f"::warning::Approved reviewer '{reviewer}' is not listed in people.json. "
+                        f"Add them with 'versioned-md people add'."
                     )
-                    return 1
         else:
             print("WARNING: people.json not found. Skipping reviewer validation.", file=sys.stderr)
     else:
