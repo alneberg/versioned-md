@@ -247,8 +247,8 @@ def create(
 def sync(
     directory: str = typer.Option(".", "--dir", "-d", help="Directory to sync (default: current)."),
     force_pr: bool = typer.Option(False, "--force-pr", "-f", help="Create a PR even if no changes."),
-    push: bool = typer.Option(True, "--push", help="Push the TEMPLATE branch to remote."),
-    create_pr: bool = typer.Option(True, "--pr", help="Create a pull request from TEMPLATE -> main."),
+    push: bool = typer.Option(True, "--push/--no-push", help="Push the TEMPLATE branch to remote."),
+    create_pr: bool = typer.Option(True, "--pr/--no-pr", help="Create a pull request from TEMPLATE -> main."),
 ):
     """Sync TEMPLATE branch with the latest versioned-md template.
 

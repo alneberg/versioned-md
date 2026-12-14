@@ -299,3 +299,18 @@ def test_doc_import_title_from_file_name_without_heading(docs_repo, tmp_path):
 
     meta = docs_repo.read_meta("docs/reference/taca-documentation.md")
     assert meta["title"] == "Taca Documentation"
+
+
+def test_sync_without_push_or_pr_only_commits_locally(docs_repo):
+    # Make TEMPLATE differ from the current template, so sync has something to commit
+    docs_repo.git("checkout", "TEMPLATE")
+    docs_repo.write("README.md", "Outdated template README\n")
+    docs_repo.commit_all("Outdated template")
+    docs_repo.git("checkout", "main")
+    before = docs_repo.git("rev-parse", "TEMPLATE")
+
+    result = docs_repo.cli("sync", "--no-push", "--no-pr")
+
+    assert result.returncode == 0, result.stderr
+    assert docs_repo.git("rev-parse", "TEMPLATE") != before
+    assert docs_repo.git("ls-remote", "--heads", "origin", "TEMPLATE") == ""

@@ -65,22 +65,22 @@ gh pr merge 5 --repo your-org/my-docs
 
 ### Non-Interactive Options
 
-**Create the PR without pushing:**
+**Only update the local TEMPLATE branch** (no push, no PR — review it locally first):
 
 ```bash
-versioned-md sync --push false --pr true
+versioned-md sync --no-push --no-pr
+```
+
+**Push the TEMPLATE branch without creating a PR:**
+
+```bash
+versioned-md sync --no-pr
 ```
 
 **Create a PR even if no changes detected** (useful when CI has been modified locally and you want to force the process):
 
 ```bash
-versioned-md sync --force-pr --push true --pr true
-```
-
-**Just update the local TEMPLATE branch without creating a PR:**
-
-```bash
-versioned-md sync --push true --pr false
+versioned-md sync --force-pr
 ```
 
 ### Expected outcome
