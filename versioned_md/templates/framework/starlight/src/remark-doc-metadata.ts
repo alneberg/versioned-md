@@ -8,12 +8,14 @@
 //
 // The History row is a <details> element, collapsed by default, listing every
 // version (newest first) with links to its pull request and commit, and for
-// versions made in this repository a "changes since" link: GitHub's compare
-// view from that version to the version on this page, opened at this file.
+// versions made in this repository a "changes since" link: the compare view
+// from that version to the version on this page, opened at this file.
 //
 // Links need the repository's web URL, read from `git remote get-url origin`
-// when the site is built; without a remote the table has no links. Imported
-// versions link to their commit in the source repository instead.
+// when the site is built; without a remote the table has no links. They work
+// for GitHub and for Forgejo/Gitea, which differ in the PR path and in how
+// files are anchored in a diff (see FORGE). Imported versions link to their
+// commit in the source repository instead.
 //
 // The table is a raw HTML node styled by src/styles/custom.css (.doc-meta),
 // so it stays out of the table of contents. Documents without a sidecar get
@@ -76,6 +78,19 @@ function repositoryUrl(): string {
 
 const REPO_URL = repositoryUrl();
 
+// URL differences between GitHub and Forgejo/Gitea. github.com and GitHub
+// Enterprise hosts named github.* are GitHub; any other host is taken to be
+// Forgejo or Gitea. Both anchor each file in a diff as #diff-<hash of its
+// path>: GitHub with SHA-256, Forgejo and Gitea with SHA-1.
+const IS_GITHUB = /^https:\/\/github\./.test(REPO_URL);
+const FORGE = IS_GITHUB
+  ? { pullPath: "pull", diffAnchorHash: "sha256" }
+  : { pullPath: "pulls", diffAnchorHash: "sha1" };
+
+function pullUrl(prNumber: number): string {
+  return `${REPO_URL}/${FORGE.pullPath}/${prNumber}`;
+}
+
 // Path of the document's .md file, from the vfile path. In this pipeline the
 // path is project-root-relative ("docs/strict/1001.md"); absolute paths and
 // file:// URLs are handled too. Mirrors remark-no-first-h1.ts.
@@ -95,12 +110,11 @@ function versionLinks(entry: HistoryEntry, currentCommit: string, repoPath: stri
     return links;
   }
   if (!REPO_URL) return links;
-  if (entry.pr_number) links.push(link(`${REPO_URL}/pull/${entry.pr_number}`, `PR #${entry.pr_number}`));
+  if (entry.pr_number) links.push(link(pullUrl(entry.pr_number), `PR #${entry.pr_number}`));
   if (entry.commit_hash) {
     links.push(link(`${REPO_URL}/commit/${entry.commit_hash}`, "commit"));
     if (currentCommit && !currentCommit.startsWith(entry.commit_hash) && !entry.commit_hash.startsWith(currentCommit)) {
-      // GitHub anchors each file in a diff as #diff-<sha256 of its path>
-      const anchor = createHash("sha256").update(repoPath).digest("hex");
+      const anchor = createHash(FORGE.diffAnchorHash).update(repoPath).digest("hex");
       links.push(link(`${REPO_URL}/compare/${entry.commit_hash}...${currentCommit}#diff-${anchor}`, "changes since"));
     }
   }
@@ -152,7 +166,7 @@ export default function remarkDocMetadata() {
       // The PR of the latest version. Not the top-level prNumber: for an
       // imported document that is the import PR, not the latest version's.
       if (REPO_URL && latest?.pr_number && latest.action !== "imported") {
-        parts.push(link(`${REPO_URL}/pull/${latest.pr_number}`, `PR #${latest.pr_number}`));
+        parts.push(link(pullUrl(latest.pr_number), `PR #${latest.pr_number}`));
       }
       rows.push(["Version", parts.join(" · ")]);
     }
