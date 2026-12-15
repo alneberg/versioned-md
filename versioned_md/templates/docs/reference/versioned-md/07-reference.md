@@ -36,9 +36,11 @@ Nested inside every `.meta.json`:
 | `updated_by` | string | Yes | GitHub handle of the updater |
 | `last_updated` | string | Yes | Date in `YYYY-MM-DD` format |
 | `reviewer` | array | No | List of reviewer handles at the time of update |
-| `commit_hash` | string | No | Git SHA of the merge commit |
+| `commit_hash` | string | No | Full git SHA of the merge commit |
 | `pr_number` | integer | No | PR number, or `null` if not from a PR |
 | `action` | string | No | One of: `"created"`, `"updated"`, `"promoted"`, `"imported"` |
+| `source_repo` | string | No | Repository URL and commit, as `url#hash` (for imports: the source repository) |
+| `message` | string | No | The PR title, or for imports the source commit's message |
 
 ### Example .meta.json
 

@@ -35,7 +35,13 @@ class FakeGitHub:
         self._server.server_close()
 
     def add_pull(self, number: int, author: str) -> None:
-        self.pulls[number] = {"number": number, "user": {"login": author}, "merge_commit_sha": None, "reviews": []}
+        self.pulls[number] = {
+            "number": number,
+            "title": f"Change number {number}",
+            "user": {"login": author},
+            "merge_commit_sha": None,
+            "reviews": [],
+        }
 
     def approve(self, number: int, reviewer: str) -> None:
         self.pulls[number]["reviews"].append({"user": {"login": reviewer}, "state": "APPROVED"})

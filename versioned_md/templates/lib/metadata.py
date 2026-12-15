@@ -428,11 +428,11 @@ def get_latest_commit_message() -> str:
 
 
 def get_latest_commit_sha() -> str:
-    """Return the latest commit SHA (short form, 7 chars)."""
+    """Return the full SHA of the latest commit."""
     import subprocess
 
     result = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"],
+        ["git", "rev-parse", "HEAD"],
         capture_output=True,
         text=True,
         check=False,

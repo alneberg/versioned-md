@@ -136,11 +136,11 @@
           },
           "source_repo": {
             "type": "string",
-            "description": "For imported entries: source repository URL and commit, as 'url#hash'"
+            "description": "Repository URL and commit of this version, as 'url#hash'"
           },
           "message": {
             "type": "string",
-            "description": "For imported entries: the commit message of the source commit"
+            "description": "Imported entries: the source commit's message. CI entries: the PR title"
           }
         },
         "additionalProperties": false

@@ -33,7 +33,7 @@ from lib.metadata import (
     load_meta,
     save_meta,
 )
-from lib.reviewers import fetch_pr_author, fetch_reviewers
+from lib.reviewers import fetch_pull, fetch_reviewers
 
 
 def changed_md_files(base_ref: str, head_ref: str) -> list[str]:
@@ -95,7 +95,9 @@ def validate_strict_filenames(all_md_files: list[str]) -> bool:
     return ok
 
 
-def update_single_file(md_path: str, pr_number: int | None, reviewers: list[str], author: str) -> None:
+def update_single_file(
+    md_path: str, pr_number: int | None, reviewers: list[str], author: str, message: str, repo_url: str
+) -> None:
     """Update .meta.json for a single document file.
 
     Args:
@@ -103,6 +105,8 @@ def update_single_file(md_path: str, pr_number: int | None, reviewers: list[str]
         pr_number: PR number, or None (for non-PR merges).
         reviewers: List of approved reviewer logins.
         author: Handle of the person who made the change.
+        message: PR title, or the merge commit's subject without a PR.
+        repo_url: Web URL of this repository, for the entry's source_repo.
     """
     path = Path(md_path)
     meta_path = path.with_suffix(".meta.json")
@@ -160,14 +164,24 @@ def update_single_file(md_path: str, pr_number: int | None, reviewers: list[str]
         meta_json["lastUpdated"] = commit_date
         meta_json["updatedBy"] = author
 
-        # Build version_history entry
+        if new_version == "1":
+            action = "created"
+        elif is_promotion:
+            action = "promoted"
+        else:
+            action = "updated"
+
+        # Build version_history entry, with the same fields as imported entries
         entry = {
             "version": new_version,
-            "last_updated": commit_date,
             "updated_by": author,
+            "last_updated": commit_date,
             "reviewer": reviewer_list,
             "commit_hash": commit_sha,
             "pr_number": pr_number,
+            "source_repo": f"{repo_url}#{commit_sha}",
+            "action": action,
+            "message": message,
         }
 
         # Only append if not already present
@@ -241,7 +255,9 @@ def main() -> int:
         print(f"Fetched {len(reviewers)} reviewers for PR #{pr_number}: {reviewers}")
 
         # The merge commit is authored by whoever pressed merge, so ask GitHub who opened the PR
-        author = fetch_pr_author(pr_number, repo, token)
+        pull = fetch_pull(pr_number, repo, token)
+        author = (pull.get("user") or {}).get("login", "")
+        message = pull.get("title", "")
         if not author:
             print(f"ERROR: could not fetch the author of PR #{pr_number}", file=sys.stderr)
             return 1
@@ -272,6 +288,7 @@ def main() -> int:
     else:
         reviewers = []
         author = read_commit_author()
+        message = commit_msg.splitlines()[0] if commit_msg else ""
         print(f"No PR number found in commit message: '{commit_msg}'")
 
     # Step 2: Determine base ref (parent of merge commit)
@@ -301,8 +318,9 @@ def main() -> int:
     print(f"Found {len(md_files)} changed .md file(s): {md_files}")
 
     # Step 4: Update each file
+    repo_url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}"
     for md_file in md_files:
-        update_single_file(md_file, pr_number, reviewers, author)
+        update_single_file(md_file, pr_number, reviewers, author, message, repo_url)
 
     # Step 5: Validate documentId uniqueness across all strict docs
     all_md_files = (

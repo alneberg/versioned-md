@@ -43,10 +43,9 @@ def fetch_reviewers(pr_number: int, repo: str, token: str) -> list[str]:
     return sorted(approved)
 
 
-def fetch_pr_author(pr_number: int, repo: str, token: str) -> str:
-    """Query the GitHub API and return the login of the pull request's author.
+def fetch_pull(pr_number: int, repo: str, token: str) -> dict:
+    """Query the GitHub API and return the pull request (author, title, ...).
 
-    Returns an empty string if the API call fails.
+    Returns an empty dict if the API call fails.
     """
-    pull = _github_get(f"repos/{repo}/pulls/{pr_number}", token) or {}
-    return (pull.get("user") or {}).get("login", "")
+    return _github_get(f"repos/{repo}/pulls/{pr_number}", token) or {}

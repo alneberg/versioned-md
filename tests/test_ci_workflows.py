@@ -225,6 +225,17 @@ def test_merge_sets_version_and_pr_number(docs_repo, gnu_grep):
     assert meta["commitHash"] == meta["version_history"][0]["commit_hash"]
 
 
+def test_merge_writes_history_entry_like_imported_ones(docs_repo, gnu_grep):
+    md_path = merge_new_draft(docs_repo)
+
+    entry = docs_repo.read_meta(md_path)["version_history"][0]
+    commit = docs_repo.git("rev-parse", "HEAD~1")  # the merge commit, before CI's metadata commit
+    assert entry["commit_hash"] == commit
+    assert entry["source_repo"] == f"https://github.com/acme/docs#{commit}"
+    assert entry["action"] == "created"
+    assert entry["message"] == "Change number 1"
+
+
 def test_merge_pushes_metadata_commit_to_origin(docs_repo, gnu_grep):
     merge_new_draft(docs_repo)
 
