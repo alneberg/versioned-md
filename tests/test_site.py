@@ -1,5 +1,7 @@
 """Build the Starlight site of a newly created repository."""
 
+import hashlib
+import json
 import shutil
 import sys
 
@@ -49,6 +51,33 @@ def test_starlight_site_builds_with_links_between_documents(tmp_path):
     )
     assert result.returncode == 0, result.stderr
 
+    # Two versions made through PRs, so the history has PR, commit and "changes since" links
+    assert run(["git", "remote", "add", "origin", "git@github.com:acme/docs.git"], repo).returncode == 0
+    meta_path = repo / "docs/reference/ngi/Servers.meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["version_history"] = [
+        {
+            "version": "1",
+            "updated_by": "alice",
+            "last_updated": "2026-01-01",
+            "commit_hash": "aaa111",
+            "pr_number": 1,
+            "action": "created",
+            "message": "Add servers",
+        },
+        {
+            "version": "2",
+            "updated_by": "bob",
+            "last_updated": "2026-02-01",
+            "commit_hash": "bbb222",
+            "pr_number": 2,
+            "action": "updated",
+            "message": "Add Miarka",
+        },
+    ]
+    meta.update(version="2", commitHash="bbb222", prNumber="2")
+    meta_path.write_text(json.dumps(meta))
+
     result = run(["npm", "install", "--prefer-offline", "--no-audit", "--no-fund"], repo)
     assert result.returncode == 0, result.stderr
     result = run(["npx", "astro", "build"], repo)
@@ -60,3 +89,10 @@ def test_starlight_site_builds_with_links_between_documents(tmp_path):
     miarka = (dist / "reference/ngi/servers/miarka/index.html").read_text()
     assert 'href="/reference/ngi/servers/"' in miarka
     assert (dist / "favicon.svg").exists()
+
+    # Metadata table with the collapsed version history
+    assert "Version</th><td>2 · " in servers
+    assert '<a href="https://github.com/acme/docs/pull/2">PR #2</a>' in servers
+    assert '<details class="doc-history"><summary>2 versions</summary>' in servers
+    anchor = hashlib.sha256(b"docs/reference/ngi/Servers.md").hexdigest()
+    assert f'href="https://github.com/acme/docs/compare/aaa111...bbb222#diff-{anchor}"' in servers
