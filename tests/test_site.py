@@ -96,6 +96,7 @@ def test_starlight_site_builds_with_links_between_documents(tmp_path):
     assert '<details class="doc-history"><summary>2 versions</summary>' in servers
     anchor = hashlib.sha256(b"docs/reference/ngi/Servers.md").hexdigest()
     assert f'href="https://github.com/acme/docs/compare/aaa111...bbb222#diff-{anchor}"' in servers
+    assert f'href="https://github.com/acme/docs/commit/bbb222#diff-{anchor}">diff</a>' in servers
 
     # Forgejo and Gitea: PRs under /pulls/, files anchored by the SHA-1 of their path
     assert run(["git", "remote", "set-url", "origin", "https://git.example.org/acme/docs.git"], repo).returncode == 0

@@ -7,9 +7,10 @@
 //   | History     | ▸ 3 versions                          |
 //
 // The History row is a <details> element, collapsed by default, listing every
-// version (newest first) with links to its pull request and commit, and for
-// versions made in this repository a "changes since" link: the compare view
-// from that version to the version on this page, opened at this file.
+// version (newest first). Versions made in this repository link to their pull
+// request, to their diff (what the version changed, on the merge commit's
+// page) and "changes since": the compare view from that version to the
+// version on this page. Both diffs open at this file.
 //
 // Links need the repository's web URL, read from `git remote get-url origin`
 // when the site is built; without a remote the table has no links. They work
@@ -100,7 +101,7 @@ function documentPath(filePath: string | URL | undefined): string | undefined {
   return raw.startsWith("file://") ? fileURLToPath(raw) : raw;
 }
 
-// Links for one version: its PR, its commit and the changes since it.
+// Links for one version: its PR, its diff and the changes since it.
 function versionLinks(entry: HistoryEntry, currentCommit: string, repoPath: string): string[] {
   const links: string[] = [];
   if (entry.action === "imported") {
@@ -112,9 +113,10 @@ function versionLinks(entry: HistoryEntry, currentCommit: string, repoPath: stri
   if (!REPO_URL) return links;
   if (entry.pr_number) links.push(link(pullUrl(entry.pr_number), `PR #${entry.pr_number}`));
   if (entry.commit_hash) {
-    links.push(link(`${REPO_URL}/commit/${entry.commit_hash}`, "commit"));
+    const anchor = createHash(FORGE.diffAnchorHash).update(repoPath).digest("hex");
+    // The merge commit's page shows what this version changed, opened at this file
+    links.push(link(`${REPO_URL}/commit/${entry.commit_hash}#diff-${anchor}`, "diff"));
     if (currentCommit && !currentCommit.startsWith(entry.commit_hash) && !entry.commit_hash.startsWith(currentCommit)) {
-      const anchor = createHash(FORGE.diffAnchorHash).update(repoPath).digest("hex");
       links.push(link(`${REPO_URL}/compare/${entry.commit_hash}...${currentCommit}#diff-${anchor}`, "changes since"));
     }
   }
