@@ -27,10 +27,21 @@
 .doc-meta td {
   color: var(--sl-color-text);
 }
-/* Version history inside the metadata table: collapsed by default. */
+/* Version history inside the metadata table: collapsed by default.
+   Starlight gives <details> a left border and padding; not wanted here. */
+.doc-history {
+  border-inline-start: 0;
+  padding-inline-start: 0;
+}
+
 .doc-history summary {
   cursor: pointer;
   color: var(--sl-color-text-accent);
+  font-weight: 400;
+}
+
+.doc-history[open] > summary {
+  margin-bottom: 0;
 }
 
 .doc-history ol {
