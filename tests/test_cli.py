@@ -328,6 +328,24 @@ def test_sync_without_push_or_pr_only_commits_locally(docs_repo):
     assert docs_repo.git("branch", "--show-current") == "main"
 
 
+def test_sync_leaves_untracked_files_out_of_the_template_commit(docs_repo):
+    # Make TEMPLATE differ from the current template, so sync has something to commit
+    docs_repo.git("checkout", "TEMPLATE")
+    docs_repo.write("README.md", "Outdated template README\n")
+    docs_repo.commit_all("Outdated template")
+    docs_repo.git("checkout", "main")
+    # A file that is not part of the template, such as one left by `npm install`
+    docs_repo.write("package-lock.json", "{}\n")
+
+    result = docs_repo.cli("sync", "--no-push", "--no-pr")
+
+    assert result.returncode == 0, result.stderr
+    template_files = docs_repo.git("ls-tree", "-r", "--name-only", "TEMPLATE").splitlines()
+    assert "README.md" in template_files
+    assert "package-lock.json" not in template_files
+    assert (docs_repo.path / "package-lock.json").exists()
+
+
 def test_sync_keeps_the_framework_in_the_config(tmp_path):
     result = run(
         [

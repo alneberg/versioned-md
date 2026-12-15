@@ -48,8 +48,9 @@ class SyncApplication:
         repo = git.Repo(self.repo_dir)
         start_branch = repo.active_branch.name
         self._checkout_template_branch()
-        self._clear_template_branch()
-        self._render_template(context)
+        tracked_files = self._clear_template_branch()
+        rendered_files = self._render_template(context)
+        self._stage_template_files(repo, tracked_files + rendered_files)
 
         if not self._has_changes(repo) and not self.force_pr:
             log.info("No changes detected in template -- nothing to sync.")
@@ -115,7 +116,8 @@ class SyncApplication:
             repo.git.checkout("TEMPLATE")
             log.info("Checked out existing TEMPLATE branch")
 
-    def _clear_template_branch(self) -> None:
+    def _clear_template_branch(self) -> list[str]:
+        """Delete the TEMPLATE branch's tracked files and return their paths."""
         repo = git.Repo(self.repo_dir)
 
         try:
@@ -147,7 +149,11 @@ class SyncApplication:
             except OSError:
                 pass
 
-    def _render_template(self, context: dict) -> None:
+        return tracked_files
+
+    def _render_template(self, context: dict) -> list[str]:
+        """Render the template into the repository and return the paths written."""
+        rendered_files = []
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
             template_dir = Path(versioned_md.__file__).parent / "templates"
@@ -159,14 +165,21 @@ class SyncApplication:
                     dest = self.repo_dir / rel_path
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(item.read_bytes())
+                    rendered_files.append(rel_path.as_posix())
+        return rendered_files
+
+    def _stage_template_files(self, repo: git.Repo, paths: list[str]) -> None:
+        """Stage the template's files: new and changed ones, and deleted ones that
+        the template no longer has. Only these paths, so other untracked files in
+        the working tree (e.g. a package-lock.json from a local npm install) stay
+        out of the template commit."""
+        repo.git.add("-A", "--", *sorted(set(paths)))
 
     def _has_changes(self, repo: git.Repo) -> bool:
-        status = repo.git.status("--porcelain").strip()
-        return len(status) > 0
+        """Whether anything is staged, i.e. the template differs from TEMPLATE."""
+        return repo.git.diff("--cached", "--name-only").strip() != ""
 
     def _commit_template_changes(self, repo: git.Repo) -> None:
-        repo.git.add(A=True)
-
         if not self._has_changes(repo) and self.force_pr:
             marker = self.repo_dir / ".versioned-md-sync-marker"
             marker.write_text(f"synced at {versioned_md.__version__}\n")
