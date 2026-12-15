@@ -9,8 +9,9 @@
 // The History row is a <details> element, collapsed by default, listing every
 // version (newest first). Versions made in this repository link to their pull
 // request, to their diff (what the version changed, on the merge commit's
-// page) and "changes since": the compare view from that version to the
-// version on this page. Both diffs open at this file.
+// page) and "changes since": the compare view from just before that version
+// to the version on this page, so it includes that version's own changes.
+// Both diffs open at this file.
 //
 // Links need the repository's web URL, read from `git remote get-url origin`
 // when the site is built; without a remote the table has no links. They work
@@ -117,7 +118,9 @@ function versionLinks(entry: HistoryEntry, currentCommit: string, repoPath: stri
     // The merge commit's page shows what this version changed, opened at this file
     links.push(link(`${REPO_URL}/commit/${entry.commit_hash}#diff-${anchor}`, "diff"));
     if (currentCommit && !currentCommit.startsWith(entry.commit_hash) && !entry.commit_hash.startsWith(currentCommit)) {
-      links.push(link(`${REPO_URL}/compare/${entry.commit_hash}...${currentCommit}#diff-${anchor}`, "changes since"));
+      // From just before this version (the merge commit's first parent, ^) to the
+      // version on this page, so this version's own changes are included
+      links.push(link(`${REPO_URL}/compare/${entry.commit_hash}%5E...${currentCommit}#diff-${anchor}`, "changes since"));
     }
   }
   return links;
