@@ -378,6 +378,31 @@ packages cached, so it runs offline there.
 Tests marked `xfail` document known bugs; they start failing (strict) once a bug is fixed, and the
 marker should then be removed.
 
+### Demo with a self-hosted Forgejo
+
+`demo/forgejo/` runs a complete demo in Docker: a self-hosted [Forgejo](https://forgejo.org/)
+with a made-up docs repository, and that repository's Starlight site, whose PR, commit and
+"changes since" links open on the Forgejo container.
+
+```bash
+docker compose -f demo/forgejo/docker-compose.yml up --build
+```
+
+- Forgejo: <http://localhost:3000/example-lab/docs>. Log in as `ada`, `grace`, `alan` or
+  `katherine` (or the admin, `demo-admin`), all with the password `demo-password`.
+- Site: <http://localhost:4321>
+
+On the first start, `demo/forgejo/seed.py` creates the users and the repository, imports a
+fictional lab's documents from a backdated git history, and plays out a series of changes as PRs
+that are opened, reviewed and merged on Forgejo (the story is in `demo/forgejo/story.py`). After
+each merge it runs the repository's own `update-metadata.py` against Forgejo's API, as CI would;
+no Actions runner is involved. Later starts reuse the seeded Forgejo. To start over, remove its
+data with `docker compose -f demo/forgejo/docker-compose.yml down -v`; do the same if a first start
+was interrupted.
+
+With the demo running, `python3 demo/forgejo/check_links.py` checks that every repository link on
+the site opens on Forgejo.
+
 ## License
 
 MIT License — see [LICENSE](LICENSE) for details.

@@ -1,0 +1,72 @@
+# A self-hosted Forgejo with a demo docs repository full of reviewed PRs, and
+# the repository's Starlight site, whose PR links point to that Forgejo.
+#
+#   docker compose -f demo/forgejo/docker-compose.yml up --build
+#
+#   Forgejo: http://localhost:3000  (users: see story.py, password "demo-password")
+#   Site:    http://localhost:4321
+#
+# The first start seeds Forgejo (a few minutes); later starts reuse it. Start
+# from scratch with `docker compose -f demo/forgejo/docker-compose.yml down -v`.
+name: versioned-md-forgejo-demo
+
+services:
+  forgejo:
+    image: codeberg.org/forgejo/forgejo:17.0.3
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      # Skip the install page; the settings below are all it needs
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__server__ROOT_URL: http://localhost:3000/
+      FORGEJO__server__HTTP_PORT: "3000"
+      FORGEJO__server__DISABLE_SSH: "true"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__repository__DEFAULT_BRANCH: main
+      # The seed script runs the metadata update itself, so no Actions runner
+      FORGEJO__actions__ENABLED: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - forgejo-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/healthz"]
+      interval: 3s
+      retries: 40
+
+  # Creates the admin account, which the seed script uses to create the rest.
+  # Forgejo has no API for the first admin, so this uses its command line.
+  forgejo-admin:
+    image: codeberg.org/forgejo/forgejo:17.0.3
+    user: git
+    volumes:
+      - forgejo-data:/data
+    depends_on:
+      forgejo:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        forgejo admin user list --admin | grep -qw demo-admin ||
+        forgejo admin user create --admin --username demo-admin --password demo-password
+        --email admin@example.org --must-change-password=false
+
+  # Seeds the demo repository on first start, then builds and serves its site
+  site:
+    build:
+      context: ../..
+      target: demo
+    environment:
+      FORGEJO_URL: http://forgejo:3000 # for the seed script, inside this network
+      PUBLIC_URL: http://localhost:3000 # for links in the site, from the browser
+      PYTHONUNBUFFERED: "1"
+    ports:
+      - "4321:4321"
+    depends_on:
+      forgejo-admin:
+        condition: service_completed_successfully
+
+volumes:
+  forgejo-data:

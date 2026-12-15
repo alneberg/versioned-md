@@ -10,12 +10,14 @@
 import { execFileSync } from "node:child_process";
 
 // Web URL of a git remote: git@host:owner/repo.git and
-// https://host/owner/repo.git both become https://host/owner/repo.
+// https://host/owner/repo.git both become https://host/owner/repo. An http://
+// remote (e.g. a local Forgejo at http://localhost:3000) stays http://, and
+// credentials in the URL are dropped.
 export function webUrl(remoteUrl: string): string {
   const ssh = remoteUrl.match(/^git@([^:]+):(.+?)(?:\.git)?$/);
   if (ssh) return `https://${ssh[1]}/${ssh[2]}`;
-  const https = remoteUrl.match(/^https?:\/\/(?:[^@/]+@)?(.+?)(?:\.git)?\/?$/);
-  return https ? `https://${https[1]}` : "";
+  const web = remoteUrl.match(/^(https?):\/\/(?:[^@/]+@)?(.+?)(?:\.git)?\/?$/);
+  return web ? `${web[1]}://${web[2]}` : "";
 }
 
 // The docs repository's web URL, read once when the site is built.

@@ -113,11 +113,12 @@ def test_starlight_site_builds_with_links_between_documents(tmp_path):
     assert 'data-label="carol"' in overview
     assert 'data-label="Not reviewed"' in overview
 
-    # Forgejo and Gitea: PRs under /pulls/, files anchored by the SHA-1 of their path
-    assert run(["git", "remote", "set-url", "origin", "https://git.example.org/acme/docs.git"], repo).returncode == 0
+    # Forgejo and Gitea: PRs under /pulls/, files anchored by the SHA-1 of their path. A
+    # local http:// remote, as in demo/forgejo/, keeps http:// in the links
+    assert run(["git", "remote", "set-url", "origin", "http://localhost:3000/acme/docs.git"], repo).returncode == 0
     result = run(["npx", "astro", "build"], repo)
     assert result.returncode == 0, result.stdout + result.stderr
     servers = (dist / "reference/ngi/servers/index.html").read_text()
-    assert '<a href="https://git.example.org/acme/docs/pulls/2">PR #2</a>' in servers
+    assert '<a href="http://localhost:3000/acme/docs/pulls/2">PR #2</a>' in servers
     anchor = hashlib.sha1(b"docs/reference/ngi/Servers.md").hexdigest()
-    assert f'href="https://git.example.org/acme/docs/compare/aaa111%5E...bbb222#diff-{anchor}"' in servers
+    assert f'href="http://localhost:3000/acme/docs/compare/aaa111%5E...bbb222#diff-{anchor}"' in servers

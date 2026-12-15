@@ -56,3 +56,12 @@ RUN git config --global user.name "Test Runner" && \
 
 ENTRYPOINT ["python", "-m", "pytest"]
 CMD ["-q"]
+
+# ---------------------------------------------------------------------------
+# Demo — seeds and serves the self-hosted Forgejo demo (demo/forgejo/)
+#   docker compose -f demo/forgejo/docker-compose.yml up --build
+# ---------------------------------------------------------------------------
+FROM test AS demo
+
+ENTRYPOINT []
+CMD ["python", "demo/forgejo/seed.py"]
