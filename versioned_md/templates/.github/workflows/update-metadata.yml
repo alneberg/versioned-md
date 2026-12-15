@@ -52,6 +52,12 @@ jobs:
       - name: Install dependencies
         run: pip install pyyaml requests jsonschema
 
+      - name: Configure git
+        # The runner has no git identity; commit the metadata as the Actions bot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Update metadata
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

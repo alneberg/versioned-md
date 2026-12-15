@@ -105,4 +105,12 @@ def runner_env(venv_bin: Path, stub_dir: Path, api_url: str) -> dict:
     env["PATH"] = f"{stub_dir}{os.pathsep}{venv_bin}{os.pathsep}{env['PATH']}"
     env["GITHUB_API_URL"] = api_url
     env.pop("VIRTUAL_ENV", None)
+    # Like on a GitHub runner, git has no user identity unless the workflow sets one
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_COUNT"] = "1"
+    env["GIT_CONFIG_KEY_0"] = "user.useConfigOnly"
+    env["GIT_CONFIG_VALUE_0"] = "true"
+    for key in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"):
+        env.pop(key, None)
     return env
