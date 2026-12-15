@@ -75,7 +75,7 @@ def test_starlight_site_builds_with_links_between_documents(tmp_path):
             "message": "Add Miarka",
         },
     ]
-    meta.update(version="2", commitHash="bbb222", prNumber="2")
+    meta.update(version="2", commitHash="bbb222", prNumber="2", reviewer=["carol"])
     meta_path.write_text(json.dumps(meta))
 
     result = run(["npm", "install", "--prefer-offline", "--no-audit", "--no-fund"], repo)
@@ -98,6 +98,20 @@ def test_starlight_site_builds_with_links_between_documents(tmp_path):
     assert f'href="https://github.com/acme/docs/compare/aaa111%5E...bbb222#diff-{anchor}"' in servers
     # The current version too: from just before it, i.e. what it changed
     assert f'href="https://github.com/acme/docs/compare/bbb222%5E...bbb222#diff-{anchor}"' in servers
+
+    # Documents overview: a row per document with its folder (with the category,
+    # as the new repository has strict documents too), and every grouping built
+    # as headed <tbody> groups
+    overview = (dist / "documents/index.html").read_text()
+    assert '<tr data-folder="reference/ngi"><td data-sort="Servers">' in overview
+    assert '<tr data-folder="reference/ngi/Servers"><td data-sort="Miarka">' in overview
+    assert '<td data-sort="carol">carol</td>' in overview
+    assert '<a href="https://github.com/acme/docs/pull/2">#2</a>' in overview
+    for grouping in ("pr", "updated-by", "reviewed-by"):
+        assert f'<tbody data-grouping="{grouping}"' in overview
+    assert 'data-label="PR #2"' in overview
+    assert 'data-label="carol"' in overview
+    assert 'data-label="Not reviewed"' in overview
 
     # Forgejo and Gitea: PRs under /pulls/, files anchored by the SHA-1 of their path
     assert run(["git", "remote", "set-url", "origin", "https://git.example.org/acme/docs.git"], repo).returncode == 0

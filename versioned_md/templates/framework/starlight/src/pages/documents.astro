@@ -3,11 +3,31 @@
 // The docMeta collection (src/content.config.ts) exposes the sidecar data;
 // entry ids are document paths, which pageUrl() turns into page URLs.
 //
+// Clicking a column header sorts the rows by that column (the script at the
+// bottom); clicking it again reverses the order. Each cell's data-sort holds
+// the value it sorts by, so a missing value sorts as "" and always comes last.
+// Without JavaScript the table keeps its built order: category, then path.
+//
+// "Group by" splits the table into groups: by the last PR that changed each
+// document, by who updated it last, or by who reviewed it last. Every
+// grouping is built here, each group as its own <tbody> with a heading row,
+// and the script only shows the chosen one. A document with several
+// reviewers is in each of their groups. The choice is kept in the URL
+// (?group=pr), so a grouped view can be linked. Without JavaScript the
+// selector is hidden and the table is ungrouped.
+//
+// The folder filter shows only the documents in one folder and its
+// subfolders: a breadcrumb trail leads back up, and buttons lead into the
+// subfolders. Each row's data-folder holds its folder (see folderOf). The
+// folder is kept in the URL too (?dir=ngi), and the filter is hidden without
+// JavaScript.
+//
 // Note the <StarlightPage> wrapper: it is Starlight's API for custom
 // pages and renders the standard site chrome (header, sidebar, footer).
 import { getCollection } from "astro:content";
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
-import { pageUrl } from "../link-graph";
+import type { CollectionEntry } from "astro:content";
+import DocumentRow from "../components/DocumentRow.astro";
 
 const CATEGORY_ORDER: Record<string, number> = {
   strict: 0,
@@ -15,12 +35,92 @@ const CATEGORY_ORDER: Record<string, number> = {
   reference: 2,
 };
 
+const COLUMNS = ["Document", "Version", "Last updated", "Updated by", "Reviewed by", "PR"];
+
 const entries = await getCollection("docMeta");
 entries.sort((a, b) => {
   const byCategory =
     (CATEGORY_ORDER[a.data.category] ?? 99) - (CATEGORY_ORDER[b.data.category] ?? 99);
   return byCategory !== 0 ? byCategory : a.id.localeCompare(b.id);
 });
+
+type Entry = CollectionEntry<"docMeta">;
+
+// Groups the entries by the keys keysOf returns for each, in key order
+// (numbers as numbers). An entry with several keys is in several groups;
+// entries without a key form a last group labelled *missingLabel*.
+function groupEntries(
+  keysOf: (entry: Entry) => string[],
+  labelOf: (key: string) => string,
+  missingLabel: string,
+  newestFirst = false,
+) {
+  const byKey = new Map<string, Entry[]>();
+  const missing: Entry[] = [];
+  for (const entry of entries) {
+    const keys = keysOf(entry);
+    if (keys.length === 0) missing.push(entry);
+    for (const key of keys) {
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key)!.push(entry);
+    }
+  }
+  const keys = [...byKey.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  if (newestFirst) keys.reverse();
+  const groups = keys.map((key) => ({ label: labelOf(key), entries: byKey.get(key)! }));
+  if (missing.length > 0) groups.push({ label: missingLabel, entries: missing });
+  return groups;
+}
+
+const GROUPINGS = [
+  {
+    id: "pr",
+    label: "PR",
+    groups: groupEntries(
+      (entry) => (entry.data.prNumber ? [entry.data.prNumber] : []),
+      (prNumber) => `PR #${prNumber}`,
+      "No PR",
+      true,
+    ),
+  },
+  {
+    id: "updated-by",
+    label: "Updated by",
+    groups: groupEntries(
+      (entry) => (entry.data.updatedBy ? [entry.data.updatedBy] : []),
+      (person) => person,
+      "Updater unknown",
+    ),
+  },
+  {
+    id: "reviewed-by",
+    label: "Reviewed by",
+    groups: groupEntries(
+      (entry) => entry.data.reviewer,
+      (person) => person,
+      "Not reviewed",
+    ),
+  },
+];
+
+// With a single category in use, folder paths leave out its directory.
+const singleCategory = new Set(entries.map((entry) => entry.id.split("/")[0])).size === 1;
+
+// Folder of a document for the folder filter, relative to docs/: its
+// directory, e.g. "reference/ngi/serverdetails", or "ngi/serverdetails" with a
+// single category. A folder page (".../10Xchromium/index") belongs to the
+// folder above it.
+function folderOf(entry: Entry): string {
+  const parts = entry.id.split("/");
+  parts.pop();
+  if (entry.id.endsWith("/index")) parts.pop();
+  if (singleCategory) parts.shift();
+  return parts.join("/");
+}
+
+function countLabel(count: number): string {
+  return `${count} document${count === 1 ? "" : "s"}`;
+}
 
 // Defined here (instead of inline in the tag below) because a literal "{{"
 // would be parsed as a Jinja expression when this file is rendered by
@@ -32,32 +132,128 @@ const pageFrontmatter = {
 ---
 
 <StarlightPage frontmatter={pageFrontmatter}>
-  <p class="doc-count">
-    {entries.length} document{entries.length === 1 ? "" : "s"}
-  </p>
+  <nav class="doc-folders" aria-label="Folder" hidden>
+    <span class="doc-folders-label">Folder</span>
+    <ol class="doc-breadcrumb"></ol>
+    <ul class="doc-subfolders"></ul>
+  </nav>
+  <div class="doc-controls">
+    <fieldset class="doc-grouping" hidden>
+      <legend>Group by</legend>
+      <label><input type="radio" name="group" value="" checked /> None</label>
+      {
+        GROUPINGS.map((grouping) => (
+          <label>
+            <input type="radio" name="group" value={grouping.id} /> {grouping.label}
+          </label>
+        ))
+      }
+    </fieldset>
+    <p class="doc-count">{countLabel(entries.length)}</p>
+  </div>
   <table class="doc-table">
     <thead>
       <tr>
-        <th scope="col">Document</th>
-        <th scope="col">Last updated</th>
-        <th scope="col">Updated by</th>
+        {
+          COLUMNS.map((label) => (
+            <th scope="col">
+              <button type="button">{label}</button>
+            </th>
+          ))
+        }
       </tr>
     </thead>
-    <tbody>
-      {
-        entries.map((entry) => (
-          <tr>
-            <td>
-              <a href={pageUrl(entry.id)}>{entry.data.title}</a>
-            </td>
-            <td>{entry.data.lastUpdated || "—"}</td>
-            <td>{entry.data.updatedBy || "—"}</td>
-          </tr>
-        ))
-      }
+    <tbody data-grouping="">
+      {entries.map((entry) => <DocumentRow entry={entry} folder={folderOf(entry)} />)}
     </tbody>
+    {
+      GROUPINGS.map((grouping) =>
+        grouping.groups.map((group) => (
+          <tbody data-grouping={grouping.id} data-pagefind-ignore hidden>
+            <tr class="doc-group">
+              <th scope="rowgroup" colspan={COLUMNS.length} data-label={group.label}>
+                {group.label} · {countLabel(group.entries.length)}
+              </th>
+            </tr>
+            {group.entries.map((entry) => <DocumentRow entry={entry} folder={folderOf(entry)} />)}
+          </tbody>
+        )),
+      )
+    }
   </table>
   <style>
+    .doc-folders {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.25rem 1rem;
+      font-size: var(--sl-text-sm);
+    }
+    .doc-folders[hidden] {
+      display: none;
+    }
+    .doc-folders-label {
+      font-weight: 600;
+    }
+    .doc-breadcrumb,
+    .doc-subfolders {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.5rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .doc-folders :global(li) {
+      margin: 0;
+    }
+    .doc-breadcrumb :global(li + li)::before {
+      content: "/ ";
+      color: var(--sl-color-text-weakest);
+    }
+    .doc-folders :global(button) {
+      all: unset;
+      cursor: pointer;
+      color: var(--sl-color-text-accent);
+    }
+    .doc-folders :global(button:hover) {
+      text-decoration: underline;
+    }
+    .doc-folders :global(button:focus-visible) {
+      outline: 2px solid var(--sl-color-accent);
+    }
+    .doc-subfolders :global(button) {
+      padding: 0 0.5rem;
+      border: 1px solid var(--sl-color-gray-5);
+      border-radius: 1rem;
+    }
+    .doc-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem 1.5rem;
+    }
+    .doc-grouping {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      font-size: var(--sl-text-sm);
+    }
+    .doc-grouping[hidden] {
+      display: none;
+    }
+    .doc-grouping legend {
+      float: left;
+      margin-inline-end: 0.5rem;
+      font-weight: 600;
+    }
+    .doc-grouping label {
+      cursor: pointer;
+    }
     .doc-count {
       color: var(--sl-color-text-weakest);
       font-size: var(--sl-text-sm);
@@ -75,6 +271,30 @@ const pageFrontmatter = {
     }
     .doc-table th {
       font-weight: 600;
+      white-space: nowrap;
+    }
+    .doc-table th button {
+      all: inherit;
+      cursor: pointer;
+      padding: 0;
+      border: 0;
+    }
+    .doc-table th button:hover {
+      text-decoration: underline;
+    }
+    .doc-table th button:focus-visible {
+      outline: 2px solid var(--sl-color-accent);
+    }
+    .doc-table th[aria-sort="ascending"] button::after {
+      content: " ▲";
+    }
+    .doc-table th[aria-sort="descending"] button::after {
+      content: " ▼";
+    }
+    .doc-table .doc-group th {
+      padding-top: 1.25rem;
+      color: var(--sl-color-white);
+      white-space: normal;
     }
     .doc-table a {
       color: var(--sl-color-white);
@@ -84,3 +304,150 @@ const pageFrontmatter = {
     }
   </style>
 </StarlightPage>
+
+<script>
+  const table = document.querySelector<HTMLTableElement>(".doc-table")!;
+  const headers = [...table.tHead!.rows[0].cells];
+
+  // Sorts the rows of every <tbody> on its own, so groups stay together.
+  // Numbers inside values compare as numbers ("9" before "10"); rows with an
+  // empty value come last in either direction. The sort is stable, so ties
+  // keep their current order.
+  function sortRows(column: number, ascending: boolean) {
+    for (const tbody of table.tBodies) {
+      // The group heading row stays first
+      const rows = [...tbody.rows].filter((row) => !row.classList.contains("doc-group"));
+      rows.sort((a, b) => {
+        const x = a.cells[column].dataset.sort ?? "";
+        const y = b.cells[column].dataset.sort ?? "";
+        if (x === y) return 0;
+        if (x === "") return 1;
+        if (y === "") return -1;
+        const order = x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
+        return ascending ? order : -order;
+      });
+      tbody.append(...rows);
+    }
+  }
+
+  headers.forEach((th, column) => {
+    th.querySelector("button")!.addEventListener("click", () => {
+      const ascending = th.getAttribute("aria-sort") !== "ascending";
+      for (const header of headers) header.removeAttribute("aria-sort");
+      th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+      sortRows(column, ascending);
+    });
+  });
+
+  // Folder filter and grouping. Both are kept in the URL (?dir=ngi&group=pr);
+  // render() shows the documents in that folder and its subfolders, in that
+  // grouping, and rebuilds the folder navigation.
+  const folderNav = document.querySelector<HTMLElement>(".doc-folders")!;
+  const selector = document.querySelector<HTMLFieldSetElement>(".doc-grouping")!;
+  const radios = [...selector.querySelectorAll<HTMLInputElement>("input[name=group]")];
+  const count = document.querySelector<HTMLElement>(".doc-count")!;
+  // Each document once: the rows of the ungrouped <tbody>
+  const documentRows = [...table.tBodies[0].rows];
+  let url = new URL(location.href);
+
+  function countLabel(n: number): string {
+    return `${n} document${n === 1 ? "" : "s"}`;
+  }
+
+  function inFolder(row: HTMLTableRowElement, folder: string): boolean {
+    const rowFolder = row.dataset.folder ?? "";
+    return folder === "" || rowFolder === folder || rowFolder.startsWith(`${folder}/`);
+  }
+
+  function folderButton(label: string, folder: string): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", () => choose("dir", folder));
+    return button;
+  }
+
+  // The trail from "All documents" down to *folder*, and the subfolders of
+  // *folder* with how many documents each holds.
+  function renderFolders(folder: string) {
+    const parts = folder ? folder.split("/") : [];
+    const trail = [""];
+    parts.forEach((_, i) => trail.push(parts.slice(0, i + 1).join("/")));
+    const crumbs = trail.map((path) => {
+      const item = document.createElement("li");
+      const label = path ? path.split("/").pop()! : "All documents";
+      if (path === folder) {
+        const current = document.createElement("span");
+        current.textContent = label;
+        current.setAttribute("aria-current", "location");
+        item.append(current);
+      } else {
+        item.append(folderButton(label, path));
+      }
+      return item;
+    });
+    folderNav.querySelector(".doc-breadcrumb")!.replaceChildren(...crumbs);
+
+    const prefix = folder ? `${folder}/` : "";
+    const counts = new Map<string, number>();
+    for (const row of documentRows) {
+      const rowFolder = row.dataset.folder ?? "";
+      if (rowFolder === folder || !rowFolder.startsWith(prefix)) continue;
+      const child = rowFolder.slice(prefix.length).split("/")[0];
+      counts.set(child, (counts.get(child) ?? 0) + 1);
+    }
+    const names = [...counts.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const subfolders = names.map((name) => {
+      const item = document.createElement("li");
+      item.append(folderButton(`${name} (${counts.get(name)})`, prefix + name));
+      return item;
+    });
+    folderNav.querySelector(".doc-subfolders")!.replaceChildren(...subfolders);
+  }
+
+  function render() {
+    const folder = url.searchParams.get("dir") ?? "";
+    const grouping = url.searchParams.get("group") ?? "";
+    for (const tbody of table.tBodies) {
+      let shown = 0;
+      for (const row of tbody.rows) {
+        if (row.classList.contains("doc-group")) continue;
+        row.hidden = !inFolder(row, folder);
+        if (!row.hidden) shown++;
+      }
+      // Only the chosen grouping, and none of its groups left empty
+      tbody.hidden = tbody.dataset.grouping !== grouping || shown === 0;
+      const heading = tbody.querySelector<HTMLElement>(".doc-group th");
+      if (heading) heading.textContent = `${heading.dataset.label} · ${countLabel(shown)}`;
+    }
+    count.textContent = countLabel(documentRows.filter((row) => !row.hidden).length);
+    for (const radio of radios) radio.checked = radio.value === grouping;
+    renderFolders(folder);
+  }
+
+  // Sets one URL parameter ("" removes it) and redraws. A folder change is a
+  // step the back button should undo; a grouping change is not.
+  function choose(key: "dir" | "group", value: string) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+    if (key === "dir") history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
+    render();
+  }
+
+  for (const radio of radios) {
+    radio.addEventListener("change", () => choose("group", radio.value));
+  }
+  window.addEventListener("popstate", () => {
+    url = new URL(location.href);
+    render();
+  });
+
+  // Ignore a folder or grouping in the URL that does not exist (any more)
+  const dir = url.searchParams.get("dir") ?? "";
+  if (!documentRows.some((row) => inFolder(row, dir))) url.searchParams.delete("dir");
+  if (!radios.some((radio) => radio.value === url.searchParams.get("group"))) url.searchParams.delete("group");
+  render();
+  folderNav.hidden = false;
+  selector.hidden = false;
+</script>

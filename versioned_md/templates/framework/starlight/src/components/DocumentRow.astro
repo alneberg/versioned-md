@@ -1,0 +1,32 @@
+---
+// One row of the documents overview (src/pages/documents.astro). The row's
+// data-folder is the document's folder, for the folder filter. Each cell's
+// data-sort holds the value the column sorts by; a missing value is "" and
+// shows as "—".
+import type { CollectionEntry } from "astro:content";
+import { pageUrl } from "../link-graph";
+import { pullUrl, REPO_URL } from "../repository";
+
+interface Props {
+  entry: CollectionEntry<"docMeta">;
+  folder: string;
+}
+
+const { entry, folder } = Astro.props;
+const { title, version, lastUpdated, updatedBy, reviewer, prNumber } = entry.data;
+const reviewers = reviewer.join(", ");
+const pr = prNumber ? `#${prNumber}` : "—";
+---
+
+<tr data-folder={folder}>
+  <td data-sort={title}>
+    <a href={pageUrl(entry.id)}>{title}</a>
+  </td>
+  <td data-sort={version}>{version || "—"}</td>
+  <td data-sort={lastUpdated}>{lastUpdated || "—"}</td>
+  <td data-sort={updatedBy}>{updatedBy || "—"}</td>
+  <td data-sort={reviewers}>{reviewers || "—"}</td>
+  <td data-sort={prNumber}>
+    {prNumber && REPO_URL ? <a href={pullUrl(prNumber)}>{pr}</a> : pr}
+  </td>
+</tr>

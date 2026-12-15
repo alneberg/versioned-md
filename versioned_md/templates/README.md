@@ -67,11 +67,14 @@ This will create a PR from the `TEMPLATE` branch into `main` that you can review
 This repo includes a [Starlight](https://starlight.astro.build/) (Astro) static site, scaffolded
 by versioned-md. It serves the documents in `docs/` directly — no frontmatter required, titles
 are derived from the `.meta.json` sidecars. Under each document's header, a small muted table shows its
-last update from the sidecar: **Document ID**, **Last updated**, **Updated by**, and **Reviewed by**
+**Document ID**, **Version** (with date, author and PR), **Reviewed by**, and a collapsed **History**
+of every version, with links to each PR and to the changes since that version
 (built by the remark plugin in `src/remark-doc-metadata.ts`, styled in `src/styles/custom.css`).
 The sidebar's **Documents overview** page
-(`src/pages/documents.astro`) lists every versioned document with its last update, built from
-the sidecars. Each document that has links ends with summary sections: **Links on this page**
+(`src/pages/documents.astro`) lists every versioned document with its version, last update,
+reviewers and PR, built from the sidecars. Click a column header to sort, pick a folder to show
+only its documents, and group the table by PR, by who updated or by who reviewed. The folder
+and grouping are kept in the URL, so a view can be shared as a link. Each document that has links ends with summary sections: **Links on this page**
 and, where other documents link to it, **Links pointing to this page** (built by the remark plugins in
 `src/remark-link-summaries.ts` from the link graph in `src/link-graph.ts`).
 

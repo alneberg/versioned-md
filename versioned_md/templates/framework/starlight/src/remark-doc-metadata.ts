@@ -12,21 +12,19 @@
 // version to the version on this page, opened at this file, so it includes
 // that version's own changes.
 //
-// Links need the repository's web URL, read from `git remote get-url origin`
-// when the site is built; without a remote the table has no links. They work
-// for GitHub and for Forgejo/Gitea, which differ in the PR path and in how
-// files are anchored in a diff (see FORGE). Imported versions link to their
-// commit in the source repository instead.
+// Links need the repository's web URL (see repository.ts); without a remote
+// the table has no links. Imported versions link to their commit in the
+// source repository instead.
 //
 // The table is a raw HTML node styled by src/styles/custom.css (.doc-meta),
 // so it stays out of the table of contents. Documents without a sidecar get
 // no table.
 
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { FORGE, pullUrl, REPO_URL } from "./repository";
 
 type Node = {
   type: string;
@@ -56,40 +54,6 @@ function escapeHtml(value: string): string {
 
 function link(href: string, text: string): string {
   return `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
-}
-
-// Web URL of a git remote: git@host:owner/repo.git and
-// https://host/owner/repo.git both become https://host/owner/repo.
-export function webUrl(remoteUrl: string): string {
-  const ssh = remoteUrl.match(/^git@([^:]+):(.+?)(?:\.git)?$/);
-  if (ssh) return `https://${ssh[1]}/${ssh[2]}`;
-  const https = remoteUrl.match(/^https?:\/\/(?:[^@/]+@)?(.+?)(?:\.git)?\/?$/);
-  return https ? `https://${https[1]}` : "";
-}
-
-// The docs repository's web URL, read once when the site is built.
-function repositoryUrl(): string {
-  try {
-    const remote = execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf-8" });
-    return webUrl(remote.trim());
-  } catch {
-    return ""; // not a git repository, or no origin remote
-  }
-}
-
-const REPO_URL = repositoryUrl();
-
-// URL differences between GitHub and Forgejo/Gitea. github.com and GitHub
-// Enterprise hosts named github.* are GitHub; any other host is taken to be
-// Forgejo or Gitea. Both anchor each file in a diff as #diff-<hash of its
-// path>: GitHub with SHA-256, Forgejo and Gitea with SHA-1.
-const IS_GITHUB = /^https:\/\/github\./.test(REPO_URL);
-const FORGE = IS_GITHUB
-  ? { pullPath: "pull", diffAnchorHash: "sha256" }
-  : { pullPath: "pulls", diffAnchorHash: "sha1" };
-
-function pullUrl(prNumber: number): string {
-  return `${REPO_URL}/${FORGE.pullPath}/${prNumber}`;
 }
 
 // Path of the document's .md file, from the vfile path. In this pipeline the

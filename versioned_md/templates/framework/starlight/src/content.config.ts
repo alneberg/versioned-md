@@ -171,6 +171,9 @@ const docMetaLoader = {
           typeof meta.lastUpdated === "string" ? meta.lastUpdated : "",
         updatedBy: typeof meta.updatedBy === "string" ? meta.updatedBy : "",
         version: typeof meta.version === "string" ? meta.version : "",
+        reviewer: Array.isArray(meta.reviewer) ? meta.reviewer.map(String) : [],
+        // The last PR that changed the document; written as a string by CI
+        prNumber: meta.prNumber ? String(meta.prNumber) : "",
       };
       ctx.store.set({
         id: slug,
@@ -192,6 +195,8 @@ const docMeta = defineCollection({
     lastUpdated: z.string(),
     updatedBy: z.string(),
     version: z.string(),
+    reviewer: z.array(z.string()),
+    prNumber: z.string(),
   }),
 });
 
